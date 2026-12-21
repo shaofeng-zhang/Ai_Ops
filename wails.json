@@ -1,0 +1,20 @@
+{
+  "$schema": "https://wails.io/schemas/config.v2.json",
+  "name": "shaofeng",
+  "outputfilename": "shaofeng",
+  "frontend:dir": "frontend",
+  "frontend:install": "",
+  "frontend:build": "",
+  "frontend:dev:watcher": "",
+  "frontend:dev:serverUrl": "",
+  "author": {
+    "name": "shaofeng"
+  },
+  "info": {
+    "companyName": "shaofeng",
+    "productName": "shaofeng",
+    "productVersion": "1.0.0",
+    "copyright": "Copyright © 2026 shaofeng",
+    "comments": "离线 Linux 巡检与等保三级合规桌面工具"
+  }
+}

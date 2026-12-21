@@ -1,0 +1,2677 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>shaofeng · 离线 Linux 巡检与等保三级合规</title>
+<link rel="icon" type="image/png" href="data:image/png;base64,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">
+<style>
+  :root {
+    --bg:#f2f6fb; --card:#fff; --text:#0f172a; --muted:#64748b; --border:#dbe4ee;
+    --primary:#1b6ca8; --primary-h:#145582; --side:#153e5c; --side-act:#1b6ca8;
+    --ok:#15803d; --ok-bg:#dcfce7; --warn:#b45309; --warn-bg:#fef3c7; --crit:#b91c1c; --crit-bg:#fee2e2;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",sans-serif;background:var(--bg);color:var(--text);font-size:14px}
+  .layout{display:flex;min-height:100vh}
+  aside{width:224px;background:var(--side);color:#e2e8f0;padding:16px 10px;flex-shrink:0}
+  .brand{font-size:20px;font-weight:700;padding:4px 12px 14px;border-bottom:1px solid rgba(255,255,255,.15);margin-bottom:10px;color:#fff}
+  .brand small{display:block;font-size:11px;font-weight:400;color:#bae6fd;margin-top:3px}
+  .nav-group{font-size:11px;font-weight:700;color:#93c5fd;padding:12px 12px 5px;letter-spacing:.5px}
+  .nav-btn{display:block;width:100%;text-align:left;background:transparent;border:0;color:#e2e8f0;padding:8px 14px;border-radius:6px;cursor:pointer;font-size:13.5px;margin-bottom:2px}
+  .nav-btn:hover{background:rgba(255,255,255,.12);color:#fff}
+  .nav-btn.active{background:var(--side-act);color:#fff;font-weight:600}
+  main{flex:1;padding:20px 26px;overflow-x:auto;max-width:100%}
+  .tab{display:none}.tab.active{display:block}
+  .page-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:14px;border-bottom:1px solid var(--border);padding-bottom:10px}
+  .page-head h2{margin:0;font-size:19px}
+  .page-sub{font-size:12px;color:var(--muted);margin-top:3px}
+  h3{margin:0 0 12px;font-size:15px}
+  .card{background:var(--card);border:1px solid var(--border);border-radius:6px;padding:16px 18px;margin-bottom:14px}
+  .card-title{font-weight:700;font-size:14px;display:flex;align-items:center;gap:8px;margin-bottom:10px}
+  .card-title::before{content:"";width:3px;height:14px;background:var(--primary);border-radius:2px}
+  .kpi-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-bottom:14px}
+  .kpi{background:#fff;border:1px solid var(--border);border-radius:6px;padding:14px 16px}
+  .kpi.hero{background:linear-gradient(135deg,#195d8c,#237db9);color:#fff;border:0}
+  .kpi .lbl{color:var(--muted);font-size:12px}.kpi.hero .lbl{color:#d8eefc}
+  .kpi .val{font-size:24px;font-weight:700;margin-top:4px}
+  .kpi .sub{font-size:12px;color:var(--muted);margin-top:4px}.kpi.hero .sub{color:#cfe6f8}
+  .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+  .grid-2{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:14px}
+  .grid-3{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px}
+  .grid-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px}
+  label{display:block;font-size:12px;color:#334155;margin-bottom:4px;font-weight:600}
+  input,select,textarea{width:100%;padding:8px 10px;border:1px solid var(--border);border-radius:5px;font-size:13px;background:#fff;font-family:inherit}
+  input[type=checkbox]{width:auto;margin-right:6px}
+  textarea{font-family:Consolas,monospace;resize:vertical}
+  .btn{background:var(--primary);color:#fff;border:0;border-radius:5px;padding:8px 14px;cursor:pointer;font-size:13px;font-weight:500}
+  .btn:hover{background:var(--primary-h)}.btn:disabled{opacity:.5;cursor:not-allowed}
+  .btn-gray{background:#64748b}.btn-gray:hover{background:#475569}
+  .btn-green{background:#16a34a}.btn-green:hover{background:#15803d}
+  .btn-red{background:#dc2626}.btn-red:hover{background:#b91c1c}
+  .btn-sm{padding:4px 9px;font-size:12px}
+  table{width:100%;border-collapse:collapse}
+  th,td{padding:8px 10px;border-bottom:1px solid var(--border);text-align:left;vertical-align:top}
+  th{background:#f5f9fd;font-weight:600;color:#334155;white-space:nowrap}
+  .badge{display:inline-block;padding:2px 8px;border-radius:4px;font-size:12px;font-weight:600;border:1px solid transparent}
+  .b-OK,.b-verified{background:var(--ok-bg);color:var(--ok);border-color:#86efac}
+  .b-WARN,.b-fixed{background:var(--warn-bg);color:var(--warn);border-color:#fcd34d}
+  .b-CRIT,.b-FAIL,.b-open{background:var(--crit-bg);color:var(--crit);border-color:#fca5a5}
+  .msg{padding:10px 14px;border-radius:5px;margin-top:10px;font-size:13px;display:none}
+  .msg.ok{display:block;background:var(--ok-bg);color:var(--ok)}.msg.err{display:block;background:var(--crit-bg);color:var(--crit)}
+  code{background:#f1f5f9;padding:2px 5px;border-radius:4px;font-family:Consolas,monospace;font-size:12px;word-break:break-all}
+  .chk-chip{display:inline-flex;align-items:center;padding:9px 12px;border:1px solid var(--border);border-radius:5px;background:#f8fafc;cursor:pointer;font-size:13px}
+  .chk-box{display:flex;align-items:center;gap:6px;padding:10px 12px;border:1px solid #c9d9ea;border-radius:5px;background:#f4f9ff;cursor:pointer;font-weight:600;font-size:13px}
+  .progress{height:8px;background:#e2e8f0;border-radius:99px;overflow:hidden;margin-top:8px}
+  .progress-bar{height:100%;background:var(--primary);width:0%;transition:width .2s}
+  .bar-col{display:flex;flex-direction:column;align-items:center;gap:6px;flex:1}
+  .bar-track{width:28px;height:100px;background:#e2e8f0;border-radius:4px;display:flex;align-items:flex-end;overflow:hidden}
+  .bar-fill{width:100%;background:var(--primary);transition:height .2s}
+  .filter-btn.active{outline:2px solid var(--primary);outline-offset:1px}
+  .host-card{border:1px solid var(--border);border-radius:6px;padding:12px 14px;background:#fbfdff;margin-bottom:10px}
+  .host-card.on{border-left:4px solid #16a34a}
+  .dim-row{display:flex;align-items:center;gap:8px;margin:8px 0;font-size:12.5px}
+  .dim-name{width:76px;font-weight:600}
+  .dim-bar{flex:1;height:6px;background:#e2e8f0;border-radius:99px;overflow:hidden}
+  .dim-fill{height:100%;background:#16a34a}
+  .switch{position:relative;display:inline-block;width:36px;height:20px}
+  .switch input{display:none}
+  .slider{position:absolute;cursor:pointer;top:0;left:0;right:0;bottom:0;background:#cbd5e1;border-radius:20px;transition:.2s}
+  .slider:before{position:absolute;content:"";height:14px;width:14px;left:3px;bottom:3px;background:#fff;border-radius:50%;transition:.2s}
+  input:checked + .slider{background:var(--primary)}
+  input:checked + .slider:before{transform:translateX(16px)}
+  .task-card{border:1px solid var(--border);border-radius:6px;padding:12px 14px;background:#fff;margin-bottom:10px;display:flex;justify-content:space-between;align-items:center;gap:12px}
+  .modal-mask{position:fixed;inset:0;background:rgba(15,23,42,.48);display:none;align-items:center;justify-content:center;z-index:999;padding:16px}
+  .modal-mask.open{display:flex}
+  .modal-dialog{background:#fff;border-radius:8px;width:100%;max-width:740px;box-shadow:0 20px 50px rgba(15,23,42,.28);overflow:hidden}
+  .modal-head{padding:14px 20px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center}
+  .modal-head h3{margin:0;font-size:16px;display:flex;align-items:center;gap:8px}
+  .modal-close{background:transparent;border:0;font-size:20px;line-height:1;color:var(--muted);cursor:pointer;padding:2px 6px}
+  .modal-close:hover{color:var(--text)}
+  .modal-body{padding:18px 20px;max-height:76vh;overflow-y:auto}
+  .modal-foot{padding:12px 20px;border-top:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;background:#f8fafc}
+  .form-row-3{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:12px}
+  .form-inline{display:grid;grid-template-columns:72px 1fr;align-items:center;gap:8px}
+  .form-inline label{margin:0;text-align:right;color:#334155}
+  .disk-mini{width:100%;border-collapse:collapse;margin-top:6px;font-size:12px;background:#fbfdff}
+  .disk-mini th,.disk-mini td{padding:4px 7px;border:1px solid #dbe4ee;text-align:left}
+  .disk-mini th{background:#eef5fc;color:#334155;font-weight:600}
+  .kpi.clickable{cursor:pointer;transition:border-color .15s,box-shadow .15s,transform .12s;position:relative}
+  .kpi.clickable:hover{border-color:var(--primary);box-shadow:0 4px 14px rgba(27,108,168,.14);transform:translateY(-1px)}
+  .kpi.clickable .click-hint{position:absolute;top:10px;right:12px;font-size:11px;color:var(--primary);opacity:.75}
+  .kpi.hero.clickable .click-hint{color:#dbeafe}
+  .card-title.clickable{cursor:pointer;display:inline-flex;align-items:center;gap:8px}
+  .card-title.clickable:hover{color:var(--primary)}
+  .host-card.clickable{cursor:pointer;transition:border-color .15s,box-shadow .15s}
+  .host-card.clickable:hover{border-color:var(--primary);box-shadow:0 3px 12px rgba(27,108,168,.12);background:#f5faff}
+  .domain-card{border:1px solid var(--border);border-radius:6px;padding:11px 14px;background:#fbfdff;cursor:pointer;transition:border-color .15s,box-shadow .15s,background .15s}
+  .domain-card:hover{border-color:var(--primary);box-shadow:0 3px 10px rgba(27,108,168,.12);background:#f3f9ff}
+  .domain-card.active{border-color:var(--primary);background:#edf6ff;box-shadow:0 0 0 2px rgba(27,108,168,.18)}
+  .filter-bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px;padding:10px 12px;background:#f8fafc;border:1px solid var(--border);border-radius:6px}
+  .filter-bar select{width:auto;min-width:140px;max-width:200px;padding:5px 8px;font-size:12.5px}
+  .filter-bar .f-lbl{font-size:12px;color:var(--muted);font-weight:600}
+  .group-chip{display:inline-flex;align-items:center;gap:5px;padding:5px 10px;border:1px solid #c9d9ea;border-radius:99px;background:#f4f9ff;cursor:pointer;font-size:12.5px;font-weight:600;color:#1e3a5f;user-select:none}
+  .group-chip:hover{border-color:var(--primary);background:#e6f2fc}
+  .group-chip input{margin:0}
+  .modal-dialog.modal-lg{max-width:980px}
+  .kv-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px 14px;padding:12px 14px;background:#f8fafc;border:1px solid var(--border);border-radius:6px;margin-bottom:12px;font-size:13px}
+  .link-row{cursor:pointer}
+  .link-row:hover td{background:#f3f9ff}
+  .brand{display:flex;align-items:center;gap:10px}
+  .brand-logo{width:38px;height:38px;border-radius:9px;object-fit:cover;flex-shrink:0;border:1.5px solid rgba(255,255,255,.42);box-shadow:0 2px 6px rgba(0,0,0,.28)}
+  .brand-text{min-width:0}
+  .modal-head-actions{display:flex;align-items:center;gap:8px;flex-shrink:0}
+  #print-area{display:none}
+  @media print {
+    @page { margin: 14mm 12mm; }
+    body.printing-detail > *:not(#print-area) { display: none !important; }
+    body.printing-detail #print-area {
+      display: block !important;
+      background: #fff !important;
+      color: #0f172a !important;
+      padding: 0 !important;
+      margin: 0 !important;
+      width: 100% !important;
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
+    }
+    #print-area table { width: 100%; border-collapse: collapse; font-size: 12px; page-break-inside: auto; }
+    #print-area tr { page-break-inside: avoid; break-inside: avoid; }
+    #print-area th, #print-area td { border: 1px solid #cbd5e1; padding: 6px 8px; text-align: left; vertical-align: top; }
+    #print-area th { background: #f1f6fb !important; }
+    #print-area .kv-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px 12px; border: 1px solid #cbd5e1; padding: 10px 12px; margin-bottom: 12px; background: #f8fafc !important; }
+    #print-area .badge { border: 1px solid #cbd5e1; }
+  }
+</style>
+</head>
+<body>
+<div class="layout">
+  <aside>
+    <div class="brand">
+      <img src="data:image/png;base64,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" class="brand-logo" alt="shaofeng">
+      <div class="brand-text">shaofeng<small>日常巡检 · 等保三级合规</small></div>
+    </div>
+
+    <div class="nav-group">日常巡检</div>
+    <button class="nav-btn active" data-tab="daily-overview" onclick="switchTab('daily-overview')">日常概览</button>
+    <button class="nav-btn" data-tab="daily-run" onclick="switchTab('daily-run')">一键日常巡检</button>
+    <button class="nav-btn" data-tab="resources" onclick="switchTab('resources')">资源趋势</button>
+
+    <div class="nav-group">等保三级合规</div>
+    <button class="nav-btn" data-tab="comp-overview" onclick="switchTab('comp-overview')">合规概览</button>
+    <button class="nav-btn" data-tab="comp-run" onclick="switchTab('comp-run')">一键合规检测</button>
+    <button class="nav-btn" data-tab="harden" onclick="switchTab('harden')">安全加固（在线整改）</button>
+    <button class="nav-btn" data-tab="tickets" onclick="switchTab('tickets')">整改跟踪</button>
+    <button class="nav-btn" data-tab="baseline" onclick="switchTab('baseline')">基线对比</button>
+
+    <div class="nav-group">作业与报告</div>
+    <button class="nav-btn" data-tab="schedule" onclick="switchTab('schedule')">定时任务</button>
+    <button class="nav-btn" data-tab="history" onclick="switchTab('history')">历史报告</button>
+
+    <div class="nav-group">配置</div>
+    <button class="nav-btn" data-tab="hosts" onclick="switchTab('hosts')">主机管理</button>
+    <button class="nav-btn" data-tab="report-cfg" onclick="switchTab('report-cfg')">阈值与报告设置</button>
+    <button class="nav-btn" data-tab="system" onclick="switchTab('system')">系统设置</button>
+    <div style="margin-top:24px;padding:12px 10px 0;border-top:1px solid rgba(255,255,255,.15)">
+      <button class="nav-btn" style="color:#bae6fd" onclick="hideToTray()">隐藏到托盘</button>
+      <button class="nav-btn" style="color:#fca5a5" onclick="shutdownApp()">退出程序</button>
+    </div>
+  </aside>
+
+  <main>
+    <div id="global-progress" class="card" style="display:none;border-left:4px solid var(--primary)">
+      <div id="global-progress-txt" style="font-weight:600">正在并发执行...</div>
+      <div class="progress"><div id="global-progress-bar" class="progress-bar"></div></div>
+    </div>
+
+    <!-- 日常概览 -->
+    <section id="tab-daily-overview" class="tab active">
+      <div class="page-head">
+        <div>
+          <h2>日常巡检结论 <span id="daily-time" style="font-size:13px;font-weight:400;color:var(--muted)"></span></h2>
+          <div class="page-sub">常规 Linux 系统运维巡检（系统、CPU、内存、磁盘/IO、网络、进程服务、日志、安全基础、配置）· 点击上方指标或主机卡片可查看详情</div>
+        </div>
+        <div class="row">
+          <button class="btn" onclick="switchTab('daily-run')">开始巡检</button>
+          <button class="btn btn-green" onclick="exportHTML('daily')">导出详细 HTML 报告</button>
+        </div>
+      </div>
+
+      <div class="kpi-grid">
+        <div class="kpi hero">
+          <div class="lbl">本次巡检健康度</div>
+          <div class="val" id="d-score">-</div>
+          <div class="sub" id="d-score-sub">正常 0 / 采集 0 项</div>
+        </div>
+        <div class="kpi clickable" onclick="showDailyModal('coverage')" title="点击查看巡检覆盖率详情">
+          <span class="click-hint">详情 ›</span>
+          <div class="lbl">巡检覆盖率</div>
+          <div class="val" id="d-cov">0%</div>
+          <div class="sub" id="d-cov-sub">已执行 0 / 共 0 台</div>
+        </div>
+        <div class="kpi clickable" onclick="showDailyModal('online')" title="点击查看主机在线率详情">
+          <span class="click-hint">详情 ›</span>
+          <div class="lbl">主机在线率</div>
+          <div class="val" id="d-online">0%</div>
+          <div class="sub" id="d-online-sub">成功 0 · 失败 0</div>
+        </div>
+        <div class="kpi clickable" onclick="showDailyModal('risk')" title="点击查看待处理风险详情">
+          <span class="click-hint">详情 ›</span>
+          <div class="lbl">待处理风险</div>
+          <div class="val" id="d-risk">0</div>
+          <div class="sub" id="d-risk-sub">严重 0 · 警告 0</div>
+        </div>
+      </div>
+
+      <div class="grid-3">
+        <div class="card">
+          <div class="card-title">风险记录</div>
+          <div id="d-risk-bars"></div>
+        </div>
+        <div class="card" style="grid-column:span 2">
+          <div class="card-title">五维日常校验</div>
+          <div id="d-five-dims" class="grid-2">
+            <div>
+              <div class="dim-row"><span class="dim-name">可用性</span><div class="dim-bar"><div class="dim-fill" style="width:100%"></div></div><b>-</b></div>
+              <div class="dim-row"><span class="dim-name">资源水位</span><div class="dim-bar"><div class="dim-fill" style="width:100%"></div></div><b>-</b></div>
+              <div class="dim-row"><span class="dim-name">服务进程</span><div class="dim-bar"><div class="dim-fill" style="width:100%"></div></div><b>-</b></div>
+            </div>
+            <div>
+              <div class="dim-row"><span class="dim-name">日志健康</span><div class="dim-bar"><div class="dim-fill" style="width:100%"></div></div><b>-</b></div>
+              <div class="dim-row"><span class="dim-name">基础配置</span><div class="dim-bar"><div class="dim-fill" style="width:100%"></div></div><b>-</b></div>
+            </div>
+          </div>
+          <div class="row" style="justify-content:space-between;margin-top:14px;margin-bottom:8px">
+            <div class="card-title clickable" style="margin:0" onclick="showDailyModal('rack')" title="点击查看全部机架主机汇总">主机机架 <span style="font-size:12px;font-weight:400;color:var(--primary)">查看汇总 ›</span></div>
+            <span style="font-size:12px;color:var(--muted)">点击任意主机卡片查看单机详细巡检结果</span>
+          </div>
+          <div id="d-host-rack"></div>
+        </div>
+      </div>
+
+      <div id="daily-detail-card" class="card">
+        <div class="row" style="justify-content:space-between;margin-bottom:10px">
+          <div class="card-title" style="margin:0">日常巡检项目明细 <span id="d-detail-cnt" style="font-size:12px;font-weight:400;color:var(--muted)"></span></div>
+          <div class="row">
+            <button class="btn btn-sm btn-gray filter-btn active" data-df="all" onclick="setDailyFilter('all', this)">全部</button>
+            <button class="btn btn-sm btn-green filter-btn" data-df="OK" onclick="setDailyFilter('OK', this)">仅正常</button>
+            <button class="btn btn-sm btn-red filter-btn" data-df="BAD" onclick="setDailyFilter('BAD', this)">仅异常</button>
+          </div>
+        </div>
+        <div class="filter-bar">
+          <span class="f-lbl">主机组：</span>
+          <select id="d-flt-group" onchange="onDailyFilterChange('group')"><option value="">全部分组</option></select>
+          <span class="f-lbl">主机名：</span>
+          <select id="d-flt-name" onchange="onDailyFilterChange('name')"><option value="">全部主机名</option></select>
+          <span class="f-lbl">主机 IP：</span>
+          <select id="d-flt-ip" onchange="onDailyFilterChange('ip')"><option value="">全部 IP</option></select>
+          <button class="btn btn-sm btn-gray" onclick="resetDailyFilters()">清空筛选</button>
+        </div>
+        <div style="overflow-x:auto">
+          <table>
+            <thead><tr><th>主机组 / 主机</th><th>编号</th><th>分类</th><th>检查项</th><th>级别</th><th>详细结果</th><th>整改建议</th></tr></thead>
+            <tbody id="d-detail-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">最近告警（最多展示前 5 条）</div>
+        <table>
+          <thead><tr><th>主机</th><th>时间</th><th>级别</th><th>项目</th><th>详情</th></tr></thead>
+          <tbody id="d-alerts-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 一键日常巡检 -->
+    <section id="tab-daily-run" class="tab">
+      <div class="page-head">
+        <div>
+          <h2>一键日常巡检</h2>
+          <div class="page-sub">默认全选 9 项日常巡检；支持按主机分组快速筛选与批量勾选；取消的项目不出现在结果与报告中</div>
+        </div>
+        <div class="row">
+          <button class="btn btn-gray" onclick="toggleAllHosts('daily')">全选 / 反选当前主机</button>
+          <button id="btn-daily-run" class="btn" onclick="startRun('daily')">开始日常巡检</button>
+        </div>
+      </div>
+      <div class="card">
+        <div class="row" style="justify-content:space-between;margin-bottom:10px">
+          <div class="card-title" style="margin:0">选择主机 <span id="daily-sel-cnt" style="font-size:12px;font-weight:400;color:var(--primary)"></span></div>
+          <div class="row">
+            <span style="font-size:12.5px;color:var(--muted)">按分组显示：</span>
+            <select id="daily-group-sel" style="width:180px;padding:5px 8px" onchange="onRunGroupSelect('daily')"><option value="">全部分组</option></select>
+          </div>
+        </div>
+        <div style="margin-bottom:10px">
+          <div style="font-size:12px;color:var(--muted);margin-bottom:6px">按分组快捷勾选：</div>
+          <div id="daily-groups-bar" class="row"></div>
+        </div>
+        <div id="daily-hosts-box" class="grid-2"></div>
+      </div>
+      <div class="card">
+        <div class="card-title">巡检项目（9 项）</div>
+        <div class="grid-3">
+          <label class="chk-box"><input type="checkbox" class="daily-cat" value="sys" checked> 系统</label>
+          <label class="chk-box"><input type="checkbox" class="daily-cat" value="cpu" checked> CPU</label>
+          <label class="chk-box"><input type="checkbox" class="daily-cat" value="mem" checked> 内存/Swap</label>
+          <label class="chk-box"><input type="checkbox" class="daily-cat" value="disk" checked> 磁盘/inode/IO</label>
+          <label class="chk-box"><input type="checkbox" class="daily-cat" value="net" checked> 网络/端口</label>
+          <label class="chk-box"><input type="checkbox" class="daily-cat" value="service" checked> 服务/进程</label>
+          <label class="chk-box"><input type="checkbox" class="daily-cat" value="log" checked> 日志</label>
+          <label class="chk-box"><input type="checkbox" class="daily-cat" value="sec" checked> 安全（基础）</label>
+          <label class="chk-box"><input type="checkbox" class="daily-cat" value="config" checked> 配置（NTP/句柄）</label>
+        </div>
+      </div>
+    </section>
+
+    <!-- 资源趋势 -->
+    <section id="tab-resources" class="tab">
+      <div class="page-head"><div><h2>资源详情与历史趋势</h2></div></div>
+      <div class="card">
+        <div class="row">
+          <label style="margin:0">选择主机：</label>
+          <select id="res-host-sel" style="max-width:320px" onchange="loadTrend()"></select>
+        </div>
+      </div>
+      <div id="trend-charts" class="grid-2"></div>
+    </section>
+
+    <!-- 等保三级合规概览 -->
+    <section id="tab-comp-overview" class="tab">
+      <div class="page-head">
+        <div>
+          <h2>等保三级合规检测结论 <span id="comp-time" style="font-size:13px;font-weight:400;color:var(--muted)"></span></h2>
+          <div class="page-sub">按等保三级要求：身份鉴别、访问控制、安全审计、入侵防范、集中管控（sysadmin 已忽略）· 点击上方指标或控制域可查看对应明细</div>
+        </div>
+        <div class="row">
+          <button class="btn" onclick="switchTab('comp-run')">开始合规检测</button>
+          <button class="btn btn-green" onclick="exportHTML('compliance')">导出等保三级报告</button>
+        </div>
+      </div>
+
+      <div class="kpi-grid">
+        <div class="kpi hero">
+          <div class="lbl">等保三级合规健康分</div>
+          <div class="val" id="c-score">-</div>
+          <div class="sub" id="c-score-sub">合规 0 / 采集 0 项</div>
+        </div>
+        <div class="kpi clickable" onclick="showCompModal('hosts')" title="点击查看受检主机详情">
+          <span class="click-hint">详情 ›</span>
+          <div class="lbl">受检主机</div>
+          <div class="val" id="c-hosts">0</div>
+          <div class="sub" id="c-hosts-sub">在线 0 · 失败 0</div>
+        </div>
+        <div class="kpi clickable" onclick="showCompModal('CRIT')" title="点击查看严重不合规详情">
+          <span class="click-hint">详情 ›</span>
+          <div class="lbl">严重不合规</div>
+          <div class="val" style="color:var(--crit)" id="c-crit">0</div>
+          <div class="sub">需立即整改</div>
+        </div>
+        <div class="kpi clickable" onclick="showCompModal('WARN')" title="点击查看警告不合规详情">
+          <span class="click-hint">详情 ›</span>
+          <div class="lbl">警告不合规</div>
+          <div class="val" style="color:var(--warn)" id="c-warn">0</div>
+          <div class="sub">建议加固</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="row" style="justify-content:space-between;margin-bottom:10px">
+          <div class="card-title" style="margin:0">等保三级控制域状态</div>
+          <span style="font-size:12px;color:var(--muted)">点击任意控制域卡片可单独查看该控制域核查内容</span>
+        </div>
+        <div id="c-domains" class="grid-3"></div>
+      </div>
+
+      <div id="comp-detail-card" class="card">
+        <div class="row" style="justify-content:space-between;margin-bottom:10px">
+          <div class="card-title" style="margin:0">合规检测项目明细（默认显示全部） <span id="c-detail-cnt" style="font-size:12px;font-weight:400;color:var(--muted)"></span></div>
+          <div class="row">
+            <button class="btn btn-sm btn-gray filter-btn active" data-cf="all" onclick="setCompFilter('all', this)">全部项目</button>
+            <button class="btn btn-sm btn-green filter-btn" data-cf="OK" onclick="setCompFilter('OK', this)">仅合规</button>
+            <button class="btn btn-sm btn-red filter-btn" data-cf="BAD" onclick="setCompFilter('BAD', this)">仅不合规</button>
+            <button class="btn btn-sm btn-red filter-btn" data-cf="CRIT" onclick="setCompFilter('CRIT', this)">仅严重</button>
+            <button class="btn btn-sm" style="background:#d97706" data-cf="WARN" onclick="setCompFilter('WARN', this)">仅警告</button>
+          </div>
+        </div>
+        <div class="filter-bar">
+          <span class="f-lbl">主机组：</span>
+          <select id="c-flt-group" onchange="onCompFilterChange('group')"><option value="">全部分组</option></select>
+          <span class="f-lbl">主机名：</span>
+          <select id="c-flt-name" onchange="onCompFilterChange('name')"><option value="">全部主机名</option></select>
+          <span class="f-lbl">主机 IP：</span>
+          <select id="c-flt-ip" onchange="onCompFilterChange('ip')"><option value="">全部 IP</option></select>
+          <span class="f-lbl">控制域：</span>
+          <select id="c-flt-domain" onchange="onCompFilterChange('domain')">
+            <option value="">全部控制域</option>
+            <option value="身份鉴别">身份鉴别</option>
+            <option value="访问控制">访问控制</option>
+            <option value="安全审计">安全审计</option>
+            <option value="入侵防范">入侵防范</option>
+            <option value="集中管控">集中管控</option>
+          </select>
+          <button class="btn btn-sm btn-gray" onclick="resetCompFilters()">清空筛选</button>
+        </div>
+        <div style="overflow-x:auto">
+          <table>
+            <thead><tr><th>主机组 / 主机</th><th>编号</th><th>控制域</th><th>检查项</th><th>级别</th><th>当前核查结果</th><th>整改建议</th></tr></thead>
+            <tbody id="c-detail-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- 一键合规检测 -->
+    <section id="tab-comp-run" class="tab">
+      <div class="page-head">
+        <div>
+          <h2>一键等保三级合规检测</h2>
+          <div class="page-sub">按等保三级 5 大控制域执行只读核查；支持按主机分组快速筛选与勾选；sysadmin 可登录 Shell 项自动忽略</div>
+        </div>
+        <div class="row">
+          <button class="btn btn-gray" onclick="toggleAllHosts('comp')">全选 / 反选当前主机</button>
+          <button id="btn-comp-run" class="btn" onclick="startRun('compliance')">开始合规检测</button>
+        </div>
+      </div>
+      <div class="card">
+        <div class="row" style="justify-content:space-between;margin-bottom:10px">
+          <div class="card-title" style="margin:0">选择主机 <span id="comp-sel-cnt" style="font-size:12px;font-weight:400;color:var(--primary)"></span></div>
+          <div class="row">
+            <span style="font-size:12.5px;color:var(--muted)">按分组显示：</span>
+            <select id="comp-group-sel" style="width:180px;padding:5px 8px" onchange="onRunGroupSelect('comp')"><option value="">全部分组</option></select>
+          </div>
+        </div>
+        <div style="margin-bottom:10px">
+          <div style="font-size:12px;color:var(--muted);margin-bottom:6px">按分组快捷勾选：</div>
+          <div id="comp-groups-bar" class="row"></div>
+        </div>
+        <div id="comp-hosts-box" class="grid-2"></div>
+      </div>
+      <div class="card">
+        <div class="card-title">合规控制域（5 项）</div>
+        <div class="grid-3">
+          <label class="chk-box"><input type="checkbox" class="comp-cat" value="ident" checked> 身份鉴别</label>
+          <label class="chk-box"><input type="checkbox" class="comp-cat" value="access" checked> 访问控制</label>
+          <label class="chk-box"><input type="checkbox" class="comp-cat" value="audit" checked> 安全审计</label>
+          <label class="chk-box"><input type="checkbox" class="comp-cat" value="intrusion" checked> 入侵防范</label>
+          <label class="chk-box"><input type="checkbox" class="comp-cat" value="mgmt" checked> 集中管控</label>
+        </div>
+      </div>
+    </section>
+
+    <!-- 安全加固 -->
+    <section id="tab-harden" class="tab">
+      <div class="page-head">
+        <div>
+          <h2>安全加固基线（等保三级 · 支持在线修改）</h2>
+          <div class="page-sub">每次在线修改均弹出变更告警与影响业务说明；Ubuntu 普通用户自动尝试免密 sudo</div>
+        </div>
+        <div class="row">
+          <select id="harden-host-sel" style="width:240px" onchange="renderHarden()"></select>
+          <button class="btn btn-green" onclick="exportHTML('compliance')">导出合规加固报告</button>
+        </div>
+      </div>
+      <div class="card" style="border-left:4px solid var(--crit)">
+        <div style="font-size:13px;line-height:1.8">
+          <b style="color:var(--crit)">⚠️ 等保三级在线修改风险提示</b><br>
+          在线修改会直接通过 SSH 修改目标主机系统配置，每次操作前强制弹出<b>影响业务说明与风险告警</b>。<br>
+          <span style="color:var(--crit)"><b>Ubuntu/Debian 权限提示：</b>软件默认非 root 用户 <code>sysadmin</code> 具备无密码 <code>sudo</code>，巡检特权采集与在线修改均自动以 <code>sudo -n</code> 提权执行；若个别主机未配置免密 sudo，将会提示并引导配置。</span>
+        </div>
+      </div>
+      <div class="card" style="overflow-x:auto">
+        <table>
+          <thead><tr><th>主机</th><th>编号</th><th>控制域</th><th>基线检查项</th><th>状态</th><th>当前结果</th><th>整改建议命令</th><th>操作</th></tr></thead>
+          <tbody id="harden-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 整改跟踪 -->
+    <section id="tab-tickets" class="tab">
+      <div class="page-head"><div><h2>合规整改跟踪</h2></div></div>
+      <div class="card" style="overflow-x:auto">
+        <table>
+          <thead><tr><th>主机</th><th>规则</th><th>风险项</th><th>状态</th><th>复核人</th><th>备注</th><th>更新时间</th><th>操作</th></tr></thead>
+          <tbody id="tickets-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 基线对比 -->
+    <section id="tab-baseline" class="tab">
+      <div class="page-head"><div><h2>基线对比</h2></div></div>
+      <div id="baseline-box" class="card"></div>
+    </section>
+
+    <!-- 定时任务（可选择性配置） -->
+    <section id="tab-schedule" class="tab">
+      <div class="page-head">
+        <div>
+          <h2>定时任务</h2>
+          <div class="page-sub">先配置并保存任务，到设定时间自动执行；保存后停留在本页，不跳转一键巡检。任务支持日常巡检与等保三级合规检测可选。</div>
+        </div>
+        <button class="btn btn-gray" onclick="resetScheduleForm()">新建任务</button>
+      </div>
+
+      <div class="card">
+        <div class="card-title">任务配置 <span id="sch-cur-tip" style="font-weight:400;color:var(--muted);font-size:12px">新建任务</span></div>
+        <input type="hidden" id="sch-id">
+        <div class="grid-3">
+          <div><label>任务名称</label><input id="sch-name" placeholder="例如：每日日常巡检"></div>
+          <div><label>任务状态</label><select id="sch-enabled"><option value="1">启用</option><option value="0">暂停</option></select></div>
+          <div><label>执行方式</label><select id="sch-mode" onchange="toggleSchMode()"><option value="interval">按间隔重复</option><option value="daily">每日定时（HH:MM）</option></select></div>
+        </div>
+        <div class="grid-3" style="margin-top:12px">
+          <div>
+            <label>巡检类型（任务类别）</label>
+            <select id="sch-task-type" onchange="renderScheduleCategories()">
+              <option value="daily">日常巡检（常规 Linux 运维）</option>
+              <option value="compliance">等保三级合规检测</option>
+            </select>
+          </div>
+          <div>
+            <label>执行策略</label>
+            <select id="sch-check-mode">
+              <option value="snapshot">单次快照</option>
+              <option value="daily">连续/每日巡检</option>
+            </select>
+          </div>
+          <div id="sch-iv-box"><label>间隔分钟 ≥15</label><input id="sch-iv" type="number" value="60" min="15"></div>
+          <div id="sch-daily-box" style="display:none"><label>每日执行时间（HH:MM）</label><input id="sch-daily" value="02:00" placeholder="02:00"></div>
+        </div>
+
+        <div style="margin-top:14px">
+          <label>巡检项目（全选表示执行全部项；至少保留 1 项）</label>
+          <div id="sch-cats-box" class="grid-3"></div>
+          <div style="font-size:12px;color:var(--muted);margin-top:4px">日常巡检 9 项 / 等保三级合规 5 大控制域</div>
+        </div>
+
+        <div style="margin-top:14px">
+          <label>执行主机（默认全选，至少保留 1 台）</label>
+          <div id="sch-hosts-box" class="grid-2"></div>
+          <div style="font-size:12px;color:var(--muted);margin-top:4px">展开后在本页面内显示，不覆盖窗口；默认全选。</div>
+        </div>
+
+        <div class="grid-3" style="margin-top:14px">
+          <div><label>上次执行</label><input id="sch-last-run" readonly placeholder="—"></div>
+          <div><label>下次执行</label><input id="sch-next-run" readonly placeholder="—"></div>
+          <div><label>上次结果</label><input id="sch-last-status" readonly placeholder="—"></div>
+        </div>
+
+        <div class="row" style="margin-top:14px">
+          <button class="btn" onclick="saveSchedule()">保存任务</button>
+          <button class="btn btn-gray" onclick="resetScheduleForm()">取消</button>
+          <span style="font-size:12px;color:var(--muted)">保存只更新计划，停留本页，到设定时间自动执行</span>
+        </div>
+        <div id="sch-msg" class="msg"></div>
+      </div>
+
+      <div class="card">
+        <div class="row" style="justify-content:space-between;margin-bottom:10px">
+          <div class="card-title" style="margin:0">执行任务 <span id="sch-count-tip" style="font-size:12px;font-weight:400;color:var(--muted)"></span></div>
+          <button class="btn btn-gray btn-sm" onclick="pauseAllSchedules()">全部暂停</button>
+        </div>
+        <div id="sch-list"></div>
+      </div>
+    </section>
+
+    <!-- 历史报告 -->
+    <section id="tab-history" class="tab">
+      <div class="page-head">
+        <div>
+          <h2>历史报告</h2>
+          <div class="page-sub">保留最近批次，日常巡检报告详细展示系统/资源/进程/端口/日志；合规报告按等保三级控制域展示</div>
+        </div>
+        <button class="btn btn-gray" onclick="loadState(true)">刷新</button>
+      </div>
+      <div class="card" style="overflow-x:auto">
+        <div class="row" style="margin-bottom:10px">
+          <label style="margin:0">类型：</label>
+          <select id="hist-type-filter" style="width:180px" onchange="renderHistory()">
+            <option value="">全部</option>
+            <option value="daily">日常巡检</option>
+            <option value="compliance">等保三级合规检测</option>
+          </select>
+          <input id="hist-keyword" placeholder="批次 / 触发方式 / 关键词" style="width:240px" oninput="renderHistory()">
+        </div>
+        <table>
+          <thead><tr><th>批次</th><th>类型</th><th>执行时间</th><th>触发</th><th>主机</th><th>严重/警告/正常</th><th>平均分</th><th>基线</th><th>操作</th></tr></thead>
+          <tbody id="history-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 主机管理 -->
+    <section id="tab-hosts" class="tab">
+      <div class="page-head">
+        <div>
+          <h2>主机管理</h2>
+          <div class="page-sub">SSH 直连，目标机不装组件；默认非 root 用户 sysadmin 具备免密 sudo；支持跳板机、分组与批量导入</div>
+        </div>
+        <div class="row">
+          <button class="btn btn-gray" onclick="loadState(true)">刷新</button>
+          <button class="btn btn-gray" onclick="openCSVModal()">批量导入</button>
+          <button class="btn" onclick="openHostModal()">添加主机</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">主机清单</div>
+        <div class="row" style="justify-content:space-between;margin-bottom:12px">
+          <div class="row">
+            <span style="font-size:13px;color:var(--muted)">按分组筛选</span>
+            <select id="host-group-filter" style="width:180px" onchange="renderHosts()">
+              <option value="">全部分组</option>
+            </select>
+            <span style="font-size:13px;color:var(--muted)">共 <b id="host-cnt">0</b> 台</span>
+          </div>
+        </div>
+        <div id="host-page-msg" class="msg" style="margin-bottom:10px"></div>
+        <div style="overflow-x:auto">
+          <table>
+            <thead>
+              <tr><th>别名</th><th>IP / 端口</th><th>分组</th><th>用户</th><th>认证</th><th>跳板机</th><th>上次巡检</th><th>操作</th></tr>
+            </thead>
+            <tbody id="hosts-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">配置存放与权限说明</div>
+        <div id="host-storage-tip" style="font-size:13px;color:var(--muted);line-height:1.8">
+          数据与凭据存放于本地 SQLite 数据库（AES-256-GCM 加密落盘）；默认非 root 用户 <code>sysadmin</code> 具备无密码 <code>sudo</code>，巡检特权项与在线加固均自动通过 <code>sudo -n</code> 执行。
+        </div>
+      </div>
+    </section>
+
+    <!-- 独立弹窗：添加 / 编辑主机 -->
+    <div id="host-modal" class="modal-mask" onclick="if(event.target===this) closeHostModal()">
+      <div class="modal-dialog">
+        <div class="modal-head">
+          <h3 id="form-title">添加主机</h3>
+          <button class="modal-close" onclick="closeHostModal()" title="关闭">&times;</button>
+        </div>
+        <div class="modal-body">
+          <input type="hidden" id="h-id">
+          <div class="form-row-3">
+            <div class="form-inline"><label>别名</label><input id="h-name" placeholder="web-01"></div>
+            <div class="form-inline"><label>IP 地址 *</label><input id="h-ip" placeholder="192.168.10.11"></div>
+            <div class="form-inline"><label>SSH 端口</label><input id="h-port" type="number" value="22"></div>
+          </div>
+          <div class="form-row-3">
+            <div class="form-inline"><label>登录用户</label><input id="h-user" value="sysadmin" placeholder="sysadmin / root"></div>
+            <div class="form-inline">
+              <label>认证方式</label>
+              <select id="h-auth" onchange="toggleAuthFields()">
+                <option value="key_file">私钥文件</option>
+                <option value="key_text">私钥内容</option>
+                <option value="password">密码</option>
+              </select>
+            </div>
+            <div class="form-inline"><label>分组</label><input id="h-group" value="默认分组" placeholder="客户A · 生产"></div>
+          </div>
+          <div class="form-inline" style="margin-bottom:4px">
+            <label>跳板机</label>
+            <select id="h-jump"><option value="">直连（不使用跳板机）</option></select>
+          </div>
+          <div style="margin:0 0 12px 80px;font-size:12px;color:var(--muted)">可选，经另一台主机转发</div>
+
+          <div id="auth-key-file" class="form-inline" style="margin-bottom:12px">
+            <label>私钥路径</label>
+            <div style="display:flex;gap:8px;align-items:center">
+              <input id="h-key-path" style="flex:1" placeholder="例如：C:\Users\Admin\.ssh\id_ed25519 或点击右侧浏览">
+              <button type="button" class="btn btn-gray btn-sm" style="white-space:nowrap;padding:8px 12px" onclick="pickKeyPath()">浏览...</button>
+            </div>
+          </div>
+
+          <div id="auth-key-text" style="display:none;margin-bottom:12px">
+            <div class="form-inline" style="align-items:start">
+              <label style="padding-top:6px">私钥内容</label>
+              <div>
+                <div style="margin-bottom:6px"><input type="file" id="h-key-upload" style="width:auto;padding:3px" onchange="readKeyFile(this)"></div>
+                <textarea id="h-key-text" rows="5" placeholder="粘贴 PEM / OpenSSH 私钥内容，或点击上方选择文件导入（AES-GCM 加密存库）..."></textarea>
+              </div>
+            </div>
+          </div>
+
+          <div id="auth-password" class="form-inline" style="display:none;margin-bottom:12px">
+            <label>密码</label>
+            <input id="h-password" type="password" placeholder="输入密码（编辑时留空则保留原密码）">
+          </div>
+
+          <div id="auth-passphrase" class="form-inline" style="margin-bottom:12px">
+            <label>私钥口令</label>
+            <input id="h-passphrase" type="password" placeholder="若私钥未加密可留空">
+          </div>
+
+          <div class="form-inline">
+            <label>备注</label>
+            <input id="h-note" placeholder="可选备注信息">
+          </div>
+          <div id="host-msg" class="msg"></div>
+        </div>
+        <div class="modal-foot">
+          <button class="btn btn-green" onclick="testHost()">测试 SSH 连接</button>
+          <div class="row">
+            <button class="btn btn-gray" onclick="closeHostModal()">取消</button>
+            <button class="btn" onclick="saveHost()">保存</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 独立弹窗：批量 CSV 导入 -->
+    <div id="csv-modal" class="modal-mask" onclick="if(event.target===this) closeCSVModal()">
+      <div class="modal-dialog" style="max-width:640px">
+        <div class="modal-head">
+          <h3>批量 CSV 导入主机</h3>
+          <button class="modal-close" onclick="closeCSVModal()" title="关闭">&times;</button>
+        </div>
+        <div class="modal-body">
+          <label>表头：group,name,ip,port,user,auth_type,secret,passphrase,note（user 留空默认 sysadmin）</label>
+          <textarea id="csv-input" rows="6" placeholder="group,name,ip,port,user,auth_type,secret,passphrase,note&#10;生产,web-01,10.0.80.192,22,sysadmin,key_file,/root/.ssh/id_rsa,,Web节点"></textarea>
+          <div id="csv-msg" class="msg"></div>
+        </div>
+        <div class="modal-foot">
+          <span style="font-size:12px;color:var(--muted)">已存在的 IP:端口 将自动跳过</span>
+          <div class="row">
+            <button class="btn btn-gray" onclick="closeCSVModal()">关闭</button>
+            <button class="btn" onclick="importCSV()">执行导入</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 阈值与报告设置 -->
+    <section id="tab-report-cfg" class="tab">
+      <div class="page-head"><div><h2>阈值与报告设置</h2></div></div>
+      <div class="card">
+        <div class="card-title">日常巡检告警阈值</div>
+        <div class="grid-3">
+          <div><label>CPU 警告 (%)</label><input id="t-cpu-w" type="number"></div>
+          <div><label>CPU 严重 (%)</label><input id="t-cpu-c" type="number"></div>
+          <div><label>内存警告 (%)</label><input id="t-mem-w" type="number"></div>
+          <div><label>内存严重 (%)</label><input id="t-mem-c" type="number"></div>
+          <div><label>磁盘警告 (%)</label><input id="t-disk-w" type="number"></div>
+          <div><label>磁盘严重 (%)</label><input id="t-disk-c" type="number"></div>
+          <div><label>负载比警告 (1m/核数)</label><input id="t-load-w" type="number" step="0.1"></div>
+          <div><label>负载比严重 (1m/核数)</label><input id="t-load-c" type="number" step="0.1"></div>
+        </div>
+        <div class="card-title" style="margin-top:16px">HTML 报告抬头</div>
+        <div class="grid-3">
+          <div><label>报告标题</label><input id="p-title"></div>
+          <div><label>单位 / 部门</label><input id="p-org"></div>
+          <div><label>巡检人</label><input id="p-inspector"></div>
+        </div>
+        <div style="margin-top:14px"><button class="btn" onclick="saveReportSettings()">保存设置</button></div>
+        <div id="report-cfg-msg" class="msg"></div>
+      </div>
+    </section>
+
+    <!-- 系统设置 -->
+    <section id="tab-system" class="tab">
+      <div class="page-head"><div><h2>系统设置与存储安全</h2></div></div>
+      <div class="card">
+        <div class="card-title">本地 SQLite 与凭据加密状态</div>
+        <div id="storage-meta" style="line-height:1.9;font-size:13.5px"></div>
+        <div style="margin-top:12px">
+          <button class="btn btn-green" onclick="backupDBNative()">备份数据库 (shaofeng.db)</button>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-title">运行参数</div>
+        <div class="grid-3">
+          <div><label>最大并发线程数</label><input id="s-workers" type="number" min="1" max="64"></div>
+          <div><label>单机 SSH 超时（秒）</label><input id="s-timeout" type="number" min="3" max="120"></div>
+          <div><label>最大保留历史批次数</label><input id="s-keep" type="number" min="5" max="500"></div>
+        </div>
+        <div style="margin-top:12px;display:flex;flex-direction:column;gap:10px;max-width:680px">
+          <label class="chk-box" style="font-weight:500">
+            <input id="s-close-to-tray" type="checkbox" checked>
+            <span>关闭窗口时最小化到 Windows 系统托盘（后台继续执行定时巡检，托盘右键可退出）</span>
+          </label>
+          <label class="chk-box" style="font-weight:500">
+            <input id="s-autostart" type="checkbox" onchange="toggleAutoStartSilentUI()">
+            <span>Windows 开机自启动（写入当前用户 <code>HKCU\...\Run</code> 注册表，无需管理员权限）</span>
+          </label>
+          <label id="s-autostart-silent-wrap" class="chk-box" style="margin-left:24px;font-weight:500">
+            <input id="s-autostart-silent" type="checkbox" checked>
+            <span>开机自启动时附加 <code>--minimized</code> 参数静默启动到系统托盘（不弹出主窗口）</span>
+          </label>
+          <div id="autostart-meta" style="font-size:12px;color:var(--muted);line-height:1.7;padding-left:4px"></div>
+        </div>
+        <div style="margin-top:14px"><button class="btn" onclick="saveSysConfig()">保存系统参数</button></div>
+        <div id="sys-msg" class="msg"></div>
+      </div>
+    </section>
+    <!-- 通用详情弹窗（巡检覆盖率/在线率/风险/主机机架/单机详情/合规受检主机/控制域明细，均支持单独导出 HTML 与打印） -->
+    <div id="detail-modal" class="modal-mask" onclick="if(event.target===this) closeDetailModal()">
+      <div class="modal-dialog modal-lg">
+        <div class="modal-head">
+          <h3 id="detail-modal-title">详情</h3>
+          <div class="modal-head-actions">
+            <button id="detail-head-export" class="btn btn-green btn-sm" onclick="exportDetailModalHTML()" title="将当前详细页面导出为独立 HTML 报告">导出 HTML</button>
+            <button id="detail-head-print" class="btn btn-gray btn-sm" onclick="printDetailModal()" title="打印或另存为 PDF">打印</button>
+            <button class="modal-close" onclick="closeDetailModal()" title="关闭">&times;</button>
+          </div>
+        </div>
+        <div id="detail-modal-body" class="modal-body"></div>
+        <div class="modal-foot">
+          <span id="detail-modal-sub" style="font-size:12px;color:var(--muted)"></span>
+          <div class="row">
+            <button id="detail-modal-action" class="btn" style="display:none"></button>
+            <button id="detail-foot-export" class="btn btn-green" onclick="exportDetailModalHTML()">导出 HTML</button>
+            <button id="detail-foot-print" class="btn" onclick="printDetailModal()">打印</button>
+            <button class="btn btn-gray" onclick="closeDetailModal()">关闭</button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <!-- 独立弹窗：登记合规整改工单（替代 WebView2 不支持的 prompt） -->
+    <div id="ticket-modal" class="modal-mask" onclick="if(event.target===this) closeTicketModal()">
+      <div class="modal-dialog" style="max-width:520px">
+        <div class="modal-head">
+          <h3>登记合规整改工单</h3>
+          <button class="modal-close" onclick="closeTicketModal()" title="关闭">&times;</button>
+        </div>
+        <div class="modal-body">
+          <div id="tk-summary" style="font-size:13px;color:#334155;margin-bottom:12px;padding:8px 12px;background:#f8fafc;border:1px solid var(--border);border-radius:6px"></div>
+          <div style="margin-bottom:12px">
+            <label>整改负责人 / 复核人（可选）</label>
+            <input id="tk-reviewer" placeholder="例如：运维负责人">
+          </div>
+          <div>
+            <label>整改计划 / 备注（可选）</label>
+            <textarea id="tk-note" rows="3" placeholder="填写计划整改时间、影响评估或变更单号..."></textarea>
+          </div>
+        </div>
+        <div class="modal-foot">
+          <span></span>
+          <div class="row">
+            <button class="btn btn-gray" onclick="closeTicketModal()">取消</button>
+            <button class="btn" onclick="submitTicketModal()">保存工单</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<div id="print-area"></div>
+
+<script>
+let STATE = {};
+let ACTIVE_DAILY = null;
+let ACTIVE_COMP = null;
+let ACTIVE_DIFF = null;
+let pollTimer = null;
+let DAILY_FILTER = 'all';
+let COMP_FILTER = 'all';
+
+const DAILY_CATS = [
+  ['sys','系统'],['cpu','CPU'],['mem','内存/Swap'],['disk','磁盘/inode/IO'],
+  ['net','网络/端口'],['service','服务/进程'],['log','日志'],['sec','安全'],['config','配置']
+];
+const COMP_CATS = [
+  ['ident','身份鉴别'],['access','访问控制'],['audit','安全审计'],['intrusion','入侵防范'],['mgmt','集中管控']
+];
+const AUTO_FIXABLE = ['S02','S03','S04','S05','S06','S07','S08','S09','S11'];
+
+const HARDEN_IMPACT = {
+  S02: "将系统内置账户的登录 Shell 改为 /sbin/nologin（sysadmin 已按要求忽略）。若这些账户被服务或定时任务用于执行命令，可能影响相关业务。",
+  S03: "修正 /etc/passwd、/etc/shadow、sshd_config 等文件权限为标准值，通常不影响业务；若存在依赖宽松权限的第三方脚本需提前确认。",
+  S04: "禁止 SSH 空密码登录。若存在使用空密码的 SSH 自动化登录/备份任务，修改后将无法连接。",
+  S05: "将 PermitRootLogin 设为 prohibit-password，root 仅可密钥登录。若运维依赖 root 密码 SSH 登录将被拒绝。",
+  S06: "SSH 空闲会话超时自动断开，可能影响长时间交互式操作（如手动执行长任务），建议阈值不低于 300 秒。",
+  S07: "口令最大有效期收紧为 90 天，可能导致长期未改密的账号过期，需配合 chage 调整已有账号。",
+  S08: "启用主机防火墙（firewalld/ufw）默认可能阻断未放行业务端口，务必先放行关键业务端口，否则可能造成业务不可访问。",
+  S09: "启用 auditd/rsyslog 会增加磁盘 I/O 与日志量，请确认 /var/log 空间充足。",
+  S11: "停用 telnet/rsh/tftp 等高危服务，若有依赖这些协议的遗留业务/设备将中断连接。"
+};
+
+const esc = s => String(s ?? '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+const toggleEl = id => { const e = document.getElementById(id); e.style.display = e.style.display === 'none' ? 'block' : 'none'; };
+const showMsg = (id, ok, txt) => { const e = document.getElementById(id); e.className = 'msg ' + (ok ? 'ok' : 'err'); e.textContent = txt; };
+
+function switchTab(id) {
+  document.querySelectorAll('.tab').forEach(e => e.classList.remove('active'));
+  document.querySelectorAll('.nav-btn').forEach(e => e.classList.toggle('active', e.dataset.tab === id));
+  document.getElementById('tab-' + id).classList.add('active');
+  if (id === 'resources') loadTrend();
+}
+
+function setDailyFilter(f, btn) {
+  DAILY_FILTER = f;
+  document.querySelectorAll('[data-df]').forEach(b => b.classList.remove('active'));
+  if (btn) btn.classList.add('active');
+  renderDailyOverview();
+}
+function setCompFilter(f, btn) {
+  COMP_FILTER = f;
+  document.querySelectorAll('[data-cf]').forEach(b => b.classList.remove('active'));
+  if (btn) btn.classList.add('active');
+  renderCompOverview();
+}
+
+function toggleAuthFields() {
+  const m = document.getElementById('h-auth').value;
+  document.getElementById('auth-key-file').style.display = m === 'key_file' ? 'block' : 'none';
+  document.getElementById('auth-key-text').style.display = m === 'key_text' ? 'block' : 'none';
+  document.getElementById('auth-password').style.display = m === 'password' ? 'block' : 'none';
+  document.getElementById('auth-passphrase').style.display = m === 'password' ? 'none' : 'block';
+}
+function toggleSchMode() {
+  const m = document.getElementById('sch-mode').value;
+  document.getElementById('sch-iv-box').style.display = m === 'interval' ? 'block' : 'none';
+  document.getElementById('sch-daily-box').style.display = m === 'daily' ? 'block' : 'none';
+}
+function readKeyFile(inp) {
+  const f = inp.files && inp.files[0];
+  if (!f) return;
+  const r = new FileReader();
+  r.onload = e => { document.getElementById('h-key-text').value = e.target.result || ''; };
+  r.readAsText(f);
+}
+
+async function loadState(keepActive) {
+  const res = await fetch('/api/state');
+  STATE = await res.json();
+  if (!keepActive || !ACTIVE_DAILY) ACTIVE_DAILY = STATE.latest_daily || STATE.latest_run || null;
+  if (!keepActive || !ACTIVE_COMP) ACTIVE_COMP = STATE.latest_compliance || null;
+  ACTIVE_DIFF = STATE.diff;
+
+  renderDailyOverview();
+  renderCompOverview();
+  renderHostSelectors();
+  renderHosts();
+  renderCoverage();
+  renderHarden();
+  renderTickets();
+  renderBaseline();
+  renderSchedules();
+  renderSettings();
+  renderHistory();
+  updateProgress(STATE.run_status);
+}
+
+function updateProgress(st) {
+  const box = document.getElementById('global-progress');
+  if (st && st.running) {
+    box.style.display = 'block';
+    ['btn-daily-run','btn-comp-run'].forEach(id => { const b = document.getElementById(id); if (b) b.disabled = true; });
+    const pct = st.total > 0 ? Math.round((st.done / st.total) * 100) : 0;
+    document.getElementById('global-progress-txt').textContent = `正在并发巡检：${st.done} / ${st.total} (${pct}%)`;
+    document.getElementById('global-progress-bar').style.width = pct + '%';
+    if (!pollTimer) beginPoll();
+  } else {
+    box.style.display = 'none';
+    ['btn-daily-run','btn-comp-run'].forEach(id => { const b = document.getElementById(id); if (b) b.disabled = false; });
+  }
+}
+
+function beginPoll() {
+  if (pollTimer) clearInterval(pollTimer);
+  pollTimer = setInterval(async () => {
+    const res = await fetch('/api/state');
+    const st = await res.json();
+    updateProgress(st.run_status);
+    if (!st.run_status.running) {
+      clearInterval(pollTimer); pollTimer = null;
+      await loadState(false);
+    }
+  }, 800);
+}
+
+// ================= 通用详情弹窗 & 辅助函数 =================
+function openDetailModal(title, bodyHTML, subText, actionLabel, actionFn) {
+  document.getElementById('detail-modal-title').textContent = title;
+  document.getElementById('detail-modal-body').innerHTML = bodyHTML;
+  document.getElementById('detail-modal-sub').textContent = subText || '';
+  const actBtn = document.getElementById('detail-modal-action');
+  if (actionLabel && typeof actionFn === 'function') {
+    actBtn.textContent = actionLabel;
+    actBtn.style.display = 'inline-block';
+    actBtn.onclick = () => { closeDetailModal(); actionFn(); };
+  } else {
+    actBtn.style.display = 'none';
+    actBtn.onclick = null;
+  }
+  document.getElementById('detail-modal').classList.add('open');
+}
+
+const APP_LOGO_URI = "data:image/png;base64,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";
+
+function closeDetailModal() {
+  document.getElementById('detail-modal').classList.remove('open');
+}
+
+function getCleanDetailBodyHTML() {
+  const src = document.getElementById('detail-modal-body');
+  if (!src) return '';
+  const clone = src.cloneNode(true);
+  // 移除交互操作列（「操作」）与行内按钮，确保导出的 HTML 与打印页干净整洁
+  clone.querySelectorAll('table').forEach(tbl => {
+    const ths = [...tbl.querySelectorAll('thead th')];
+    const actIdx = ths.findIndex(th => th.textContent.trim() === '操作');
+    if (actIdx >= 0) {
+      if (ths[actIdx]) ths[actIdx].remove();
+      tbl.querySelectorAll('tbody tr').forEach(tr => {
+        const tds = tr.querySelectorAll('td');
+        if (tds[actIdx]) tds[actIdx].remove();
+      });
+    }
+    tbl.querySelectorAll('tr').forEach(tr => {
+      tr.removeAttribute('onclick');
+      tr.classList.remove('link-row');
+    });
+  });
+  clone.querySelectorAll('button').forEach(btn => btn.remove());
+  return clone.innerHTML;
+}
+
+function buildDetailStandaloneHTML(title, subText, cleanBodyHTML) {
+  const prof = STATE.profile || {};
+  const nowStr = new Date().toLocaleString('zh-CN', { hour12: false });
+  const metaParts = [];
+  if (prof.org) metaParts.push('单位/部门：' + esc(prof.org));
+  if (prof.inspector) metaParts.push('巡检人：' + esc(prof.inspector));
+  if (subText) metaParts.push(esc(subText));
+  metaParts.push('导出时间：' + esc(nowStr));
+
+  return `<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>${esc(title)} · shaofeng</title>
+<link rel="icon" type="image/png" href="${APP_LOGO_URI}">
+<style>
+  *{box-sizing:border-box}
+  body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",sans-serif;margin:24px;color:#0f172a;font-size:13px;line-height:1.6;background:#fff}
+  .rep-head{display:flex;align-items:center;gap:14px;border-bottom:2px solid #1b6ca8;padding-bottom:12px;margin-bottom:14px}
+  .rep-logo{width:46px;height:46px;border-radius:10px;object-fit:cover;border:1px solid #cbd5e1}
+  .rep-head h1{margin:0;font-size:20px;color:#0f172a}
+  .rep-meta{font-size:12px;color:#64748b;margin-top:4px}
+  h3{font-size:14.5px;margin:16px 0 8px;border-left:3px solid #1b6ca8;padding-left:8px}
+  .kv-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px 14px;padding:12px 14px;background:#f8fafc;border:1px solid #dbe4ee;border-radius:6px;margin-bottom:12px;font-size:13px}
+  table{width:100%;border-collapse:collapse;margin-top:6px;margin-bottom:12px;page-break-inside:auto}
+  tr{page-break-inside:avoid;break-inside:avoid}
+  th,td{padding:7px 9px;border:1px solid #dbe4ee;text-align:left;vertical-align:top}
+  th{background:#f1f6fb;font-weight:600;color:#334155;white-space:nowrap}
+  .disk-mini{width:100%;border-collapse:collapse;margin-top:6px;font-size:12px;background:#fbfdff}
+  .disk-mini th,.disk-mini td{padding:4px 7px;border:1px solid #dbe4ee}
+  .disk-mini th{background:#eef5fc}
+  .badge{display:inline-block;padding:2px 8px;border-radius:4px;font-size:11.5px;font-weight:600;border:1px solid transparent}
+  .b-OK,.b-verified{background:#dcfce7;color:#15803d;border-color:#86efac}
+  .b-WARN,.b-fixed{background:#fef3c7;color:#b45309;border-color:#fcd34d}
+  .b-CRIT,.b-FAIL,.b-open{background:#fee2e2;color:#b91c1c;border-color:#fca5a5}
+  code{background:#f1f5f9;padding:2px 5px;border-radius:4px;font-family:Consolas,monospace;font-size:11.5px;word-break:break-all}
+  .rep-foot{margin-top:20px;padding-top:10px;border-top:1px solid #e2e8f0;font-size:12px;color:#64748b}
+  @media print {
+    @page { margin: 14mm 12mm; }
+    body { margin: 0; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  }
+</style>
+</head>
+<body>
+  <div class="rep-head">
+    <img src="${APP_LOGO_URI}" class="rep-logo" alt="shaofeng">
+    <div>
+      <h1>${esc(title)}</h1>
+      <div class="rep-meta">${metaParts.join(' &nbsp;·&nbsp; ')}</div>
+    </div>
+  </div>
+  ${cleanBodyHTML}
+  <div class="rep-foot">由 shaofeng 离线 Linux 巡检与等保三级合规桌面工具生成</div>
+</body>
+</html>`;
+}
+
+async function exportDetailModalHTML() {
+  const title = document.getElementById('detail-modal-title')?.textContent?.trim() || '详情报告';
+  const subText = document.getElementById('detail-modal-sub')?.textContent?.trim() || '';
+  const cleanBody = getCleanDetailBodyHTML();
+  const fullHTML = buildDetailStandaloneHTML(title, subText, cleanBody);
+
+  const safeTitle = title.replace(/[<>:"/\\|?*\s]+/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'detail';
+  const ts = new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14);
+  const filename = `shaofeng-${safeTitle}-${ts}.html`;
+
+  try {
+    const res = await fetch('/api/dialog/save-html', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ filename, title: '导出详情 HTML · ' + title, html: fullHTML })
+    });
+    const d = await res.json();
+    if (d.canceled) return;
+    if (d.ok) {
+      alert('✅ 当前详情页已导出至：\n' + d.path);
+      return;
+    }
+    alert('❌ 导出失败：' + (d.error || '未知错误'));
+  } catch (e) {
+    // 浏览器环境降级下载
+    const blob = new Blob([fullHTML], { type: 'text/html;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+  }
+}
+
+function printDetailModal() {
+  const title = document.getElementById('detail-modal-title')?.textContent?.trim() || '详情报告';
+  const subText = document.getElementById('detail-modal-sub')?.textContent?.trim() || '';
+  const prof = STATE.profile || {};
+  const nowStr = new Date().toLocaleString('zh-CN', { hour12: false });
+  const metaParts = [];
+  if (prof.org) metaParts.push('单位/部门：' + esc(prof.org));
+  if (prof.inspector) metaParts.push('巡检人：' + esc(prof.inspector));
+  if (subText) metaParts.push(esc(subText));
+  metaParts.push('打印时间：' + esc(nowStr));
+
+  const area = document.getElementById('print-area');
+  area.innerHTML = `
+    <div style="display:flex;align-items:center;gap:12px;border-bottom:2px solid #1b6ca8;padding-bottom:10px;margin-bottom:12px">
+      <img src="${APP_LOGO_URI}" style="width:42px;height:42px;border-radius:8px;object-fit:cover;border:1px solid #cbd5e1" alt="shaofeng">
+      <div>
+        <h2 style="margin:0;font-size:18px;color:#0f172a">${esc(title)}</h2>
+        <div style="font-size:12px;color:#64748b;margin-top:3px">${metaParts.join(' · ')}</div>
+      </div>
+    </div>
+    ${getCleanDetailBodyHTML()}
+    <div style="margin-top:16px;padding-top:8px;border-top:1px solid #cbd5e1;font-size:11.5px;color:#64748b">由 shaofeng 离线 Linux 巡检与等保三级合规桌面工具生成</div>
+  `;
+
+  document.body.classList.add('printing-detail');
+  const cleanup = () => {
+    document.body.classList.remove('printing-detail');
+    window.removeEventListener('afterprint', cleanup);
+  };
+  window.addEventListener('afterprint', cleanup);
+  setTimeout(() => {
+    window.print();
+    setTimeout(cleanup, 1500);
+  }, 60);
+}
+
+function renderCheckDetailHTML(c, r) {
+  const th = STATE.thresholds || { disk_warn: 80, disk_crit: 90 };
+  if (c.id === 'D07' && r && r.disks && r.disks.length) {
+    const headLine = String(c.detail || '').split('\n')[0];
+    const diskRows = r.disks.map(d => {
+      const pctColor = d.pct >= (th.disk_crit || 90) ? 'var(--crit)' : (d.pct >= (th.disk_warn || 80) ? 'var(--warn)' : 'var(--ok)');
+      return `<tr>
+        <td><code>${esc(d.fs)}</code></td>
+        <td><b>${esc(d.mount)}</b></td>
+        <td>${esc(d.size)}</td>
+        <td>${esc(d.used)}</td>
+        <td>${esc(d.avail)}</td>
+        <td style="font-weight:700;color:${pctColor}">${d.pct}%</td>
+      </tr>`;
+    }).join('');
+    return `<div>${esc(headLine)}</div>
+      <table class="disk-mini">
+        <thead><tr><th>文件系统</th><th>挂载点</th><th>容量</th><th>已用</th><th>可用</th><th>使用率</th></tr></thead>
+        <tbody>${diskRows}</tbody>
+      </table>`;
+  }
+  return `<div style="white-space:pre-line">${esc(c.detail)}</div>`;
+}
+
+function populateHostFilterSelects(results, grpId, nameId, ipId) {
+  const grpEl = document.getElementById(grpId);
+  const nameEl = document.getElementById(nameId);
+  const ipEl = document.getElementById(ipId);
+  if (!grpEl || !nameEl || !ipEl) return;
+
+  const curG = grpEl.value;
+  const curN = nameEl.value;
+  const curI = ipEl.value;
+
+  const groups = [...new Set(results.map(r => r.group || '默认分组'))].sort();
+  grpEl.innerHTML = '<option value="">全部分组</option>' + groups.map(g => `<option value="${esc(g)}">${esc(g)}</option>`).join('');
+  grpEl.value = groups.includes(curG) ? curG : '';
+
+  const scopedByG = grpEl.value ? results.filter(r => (r.group || '默认分组') === grpEl.value) : results;
+  const names = [...new Set(scopedByG.map(r => r.name))].sort();
+  nameEl.innerHTML = '<option value="">全部主机名</option>' + names.map(n => `<option value="${esc(n)}">${esc(n)}</option>`).join('');
+  nameEl.value = names.includes(curN) ? curN : '';
+
+  const scopedByN = nameEl.value ? scopedByG.filter(r => r.name === nameEl.value) : scopedByG;
+  const ips = [...new Set(scopedByN.map(r => r.ip))].sort();
+  ipEl.innerHTML = '<option value="">全部 IP</option>' + ips.map(ip => `<option value="${esc(ip)}">${esc(ip)}</option>`).join('');
+  ipEl.value = ips.includes(curI) ? curI : '';
+}
+
+// ================= 日常概览 =================
+function onDailyFilterChange(changed) {
+  if (changed === 'group') {
+    document.getElementById('d-flt-name').value = '';
+    document.getElementById('d-flt-ip').value = '';
+  } else if (changed === 'name') {
+    document.getElementById('d-flt-ip').value = '';
+  }
+  renderDailyDetailTable();
+}
+
+function resetDailyFilters() {
+  document.getElementById('d-flt-group').value = '';
+  document.getElementById('d-flt-name').value = '';
+  document.getElementById('d-flt-ip').value = '';
+  setDailyFilter('all', document.querySelector('[data-df="all"]'));
+}
+
+function focusDailyDetail(opts) {
+  if (opts.group !== undefined) document.getElementById('d-flt-group').value = opts.group;
+  renderDailyDetailTable();
+  if (opts.name !== undefined) document.getElementById('d-flt-name').value = opts.name;
+  renderDailyDetailTable();
+  if (opts.ip !== undefined) document.getElementById('d-flt-ip').value = opts.ip;
+  if (opts.level) {
+    const btn = document.querySelector(`[data-df="${opts.level}"]`);
+    setDailyFilter(opts.level, btn);
+  } else {
+    renderDailyDetailTable();
+  }
+  const el = document.getElementById('daily-detail-card');
+  if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+function renderDailyDetailTable() {
+  const run = ACTIVE_DAILY;
+  const results = (run && run.results) || [];
+  populateHostFilterSelects(results, 'd-flt-group', 'd-flt-name', 'd-flt-ip');
+
+  const fg = document.getElementById('d-flt-group')?.value || '';
+  const fn = document.getElementById('d-flt-name')?.value || '';
+  const fi = document.getElementById('d-flt-ip')?.value || '';
+
+  const rows = [];
+  results.forEach(r => {
+    const rGrp = r.group || '默认分组';
+    if (fg && rGrp !== fg) return;
+    if (fn && r.name !== fn) return;
+    if (fi && r.ip !== fi) return;
+    (r.checks || []).forEach(c => {
+      if (DAILY_FILTER === 'OK' && c.level !== 'OK') return;
+      if (DAILY_FILTER === 'BAD' && c.level === 'OK') return;
+      rows.push(`<tr>
+        <td>
+          <span class="badge" style="background:#eef5fc;color:#1b6ca8;font-size:11px;margin-bottom:3px">${esc(rGrp)}</span><br>
+          <b>${esc(r.name)}</b><br><small style="color:var(--muted)">${esc(r.ip)}</small>
+        </td>
+        <td>${esc(c.id)}</td><td>${esc(c.cat)}</td><td>${esc(c.title)}</td>
+        <td><span class="badge b-${c.level}">${c.level}</span></td>
+        <td>${renderCheckDetailHTML(c, r)}</td>
+        <td>${c.advice ? `<code>${esc(c.advice)}</code>` : '-'}</td>
+      </tr>`);
+    });
+  });
+  const cntEl = document.getElementById('d-detail-cnt');
+  if (cntEl) cntEl.textContent = `（当前显示 ${rows.length} 项）`;
+  document.getElementById('d-detail-tbody').innerHTML = rows.join('') || '<tr><td colspan="7" style="color:var(--muted)">当前筛选条件下无巡检项目</td></tr>';
+}
+
+function calcDimScore(results, catNames) {
+  let tot = 0, ok = 0;
+  (results || []).forEach(r => {
+    if (!r.reachable) return;
+    (r.checks || []).forEach(c => {
+      if (catNames.includes(c.cat)) {
+        tot++;
+        if (c.level === 'OK') ok++;
+      }
+    });
+  });
+  return tot ? Math.round(ok * 100 / tot) : 100;
+}
+
+function renderDailyOverview() {
+  const run = ACTIVE_DAILY;
+  const hosts = STATE.hosts || [];
+  const execCount = run ? run.total : 0;
+  document.getElementById('d-cov').textContent = hosts.length ? Math.min(100, Math.round((execCount / hosts.length) * 100)) + '%' : '0%';
+  document.getElementById('d-cov-sub').textContent = `已执行 ${execCount} / 共 ${hosts.length} 台`;
+
+  if (!run) {
+    document.getElementById('daily-time').textContent = '（尚未执行日常巡检）';
+    document.getElementById('d-score').textContent = '-';
+    document.getElementById('d-score-sub').textContent = '正常 0 / 采集 0 项';
+    document.getElementById('d-online').textContent = '0%';
+    document.getElementById('d-online-sub').textContent = '成功 0 · 失败 0';
+    document.getElementById('d-risk').textContent = '0';
+    document.getElementById('d-risk-sub').textContent = '严重 0 · 警告 0';
+    document.getElementById('d-risk-bars').innerHTML = '<div style="color:var(--muted)">暂无数据</div>';
+    document.getElementById('d-host-rack').innerHTML = '<div style="color:var(--muted)">暂无主机数据，请先执行一键日常巡检</div>';
+    document.getElementById('d-detail-tbody').innerHTML = '<tr><td colspan="7" style="color:var(--muted)">暂无日常巡检数据</td></tr>';
+    document.getElementById('d-alerts-tbody').innerHTML = '<tr><td colspan="5" style="color:var(--muted)">本次巡检未发现告警</td></tr>';
+    return;
+  }
+
+  document.getElementById('daily-time').textContent = `上次巡检 ${run.time} · 触发：${run.trigger} · 耗时 ${run.duration_ms||0}ms`;
+  document.getElementById('d-score').textContent = (run.avg_score ?? 0).toFixed ? Number(run.avg_score).toFixed(1) : run.avg_score;
+  document.getElementById('d-score-sub').textContent = `正常 ${run.ok_total || 0} / 采集 ${(run.ok_total||0)+run.crit_total+run.warn_total} 项`;
+  const onlinePct = run.total > 0 ? Math.round((run.online / run.total) * 100) : 0;
+  document.getElementById('d-online').textContent = onlinePct + '%';
+  document.getElementById('d-online-sub').textContent = `成功 ${run.online} · 失败 ${run.offline}`;
+  document.getElementById('d-risk').textContent = run.crit_total + run.warn_total;
+  document.getElementById('d-risk-sub').textContent = `严重 ${run.crit_total} · 警告 ${run.warn_total}`;
+
+  // 五维日常校验实时得分
+  const resList = run.results || [];
+  const dAvail = onlinePct;
+  const dRes = calcDimScore(resList, ['CPU', '内存/Swap', '磁盘/inode/IO']);
+  const dSvc = calcDimScore(resList, ['服务/进程', '网络/端口']);
+  const dLog = calcDimScore(resList, ['日志']);
+  const dCfg = calcDimScore(resList, ['系统', '安全', '配置']);
+  const dimBar = (lbl, val) => {
+    const color = val >= 85 ? '#16a34a' : (val >= 60 ? '#d97706' : '#dc2626');
+    return `<div class="dim-row"><span class="dim-name">${lbl}</span><div class="dim-bar"><div class="dim-fill" style="width:${val}%;background:${color}"></div></div><b>${val}</b></div>`;
+  };
+  document.getElementById('d-five-dims').innerHTML =
+    `<div>${dimBar('可用性', dAvail)}${dimBar('资源水位', dRes)}${dimBar('服务进程', dSvc)}</div>` +
+    `<div>${dimBar('日志健康', dLog)}${dimBar('基础配置', dCfg)}</div>`;
+
+  // 风险记录计数
+  const totalChecks = resList.reduce((a, r) => a + (r.checks ? r.checks.length : 0), 0);
+  document.getElementById('d-risk-bars').innerHTML = `
+    <div style="font-size:24px;font-weight:700">${totalChecks}</div>
+    <div style="font-size:12px;color:var(--muted);margin-bottom:10px">采集项总数</div>
+    <div class="dim-row"><span class="dim-name">正常</span><div class="dim-bar"><div class="dim-fill" style="width:${totalChecks?Math.round((run.ok_total||0)*100/totalChecks):0}%"></div></div><b>${run.ok_total||0}</b></div>
+    <div class="dim-row"><span class="dim-name">警告</span><div class="dim-bar"><div class="dim-fill" style="width:${totalChecks?Math.round((run.warn_total||0)*100/totalChecks):0}%;background:#d97706"></div></div><b>${run.warn_total||0}</b></div>
+    <div class="dim-row"><span class="dim-name">严重</span><div class="dim-bar"><div class="dim-fill" style="width:${totalChecks?Math.round((run.crit_total||0)*100/totalChecks):0}%;background:#dc2626"></div></div><b>${run.crit_total||0}</b></div>
+  `;
+
+  // 主机机架（每台主机均可单独点击查看详情）
+  document.getElementById('d-host-rack').innerHTML = resList.map(r => {
+    const grpTag = `<span class="badge" style="background:#eef5fc;color:#1b6ca8;font-size:11px">${esc(r.group || '默认分组')}</span>`;
+    if (!r.reachable) {
+      return `<div class="host-card clickable" onclick="showDailyHostDetail('${esc(r.key)}')">
+        <div class="row" style="justify-content:space-between">
+          <div>${grpTag} <b>${esc(r.name)}</b> <small style="color:var(--muted)">${esc(r.ip)}</small></div>
+          <span class="badge b-FAIL">离线/失败</span>
+        </div>
+        <div style="color:var(--crit);font-size:12px;margin-top:6px">${esc(r.error)}</div>
+      </div>`;
+    }
+    return `<div class="host-card on clickable" onclick="showDailyHostDetail('${esc(r.key)}')" title="点击查看 ${esc(r.name)} 完整巡检详情">
+      <div class="row" style="justify-content:space-between">
+        <div>${grpTag} <b>${esc(r.name)}</b> <small style="color:var(--muted)">${esc(r.ip)}</small></div>
+        <div class="row" style="gap:6px"><span class="badge b-${r.status}">${r.status === 'OK' ? '在线' : r.status}</span><span style="font-size:12px;color:var(--primary)">详情 ›</span></div>
+      </div>
+      <div style="font-size:22px;font-weight:700;color:var(--primary);margin:4px 0">${r.score}<span style="font-size:12px;color:var(--muted)"> /100</span></div>
+      <div class="dim-row"><span class="dim-name">CPU</span><div class="dim-bar"><div class="dim-fill" style="width:${Math.min(100,r.metrics.cpu_pct)}%"></div></div><span>${r.metrics.cpu_pct}%</span></div>
+      <div class="dim-row"><span class="dim-name">MEM</span><div class="dim-bar"><div class="dim-fill" style="width:${Math.min(100,r.metrics.mem_pct)}%"></div></div><span>${r.metrics.mem_pct}%</span></div>
+      <div class="dim-row"><span class="dim-name">DSK</span><div class="dim-bar"><div class="dim-fill" style="width:${Math.min(100,r.metrics.disk_max_pct)}%"></div></div><span>${r.metrics.disk_max_pct}%</span></div>
+      <div style="font-size:12px;color:var(--muted);margin-top:6px">系统：${esc(r.sys.os)} · 负载：${esc(r.metrics.load)}</div>
+    </div>`;
+  }).join('') || '<div style="color:var(--muted)">暂无主机巡检记录</div>';
+
+  renderDailyDetailTable();
+
+  // 最近告警
+  const alerts = [];
+  resList.forEach(r => (r.checks || []).forEach(c => {
+    if (c.level !== 'OK') alerts.push({host:r.name+' ('+r.ip+')', time:run.time, ...c});
+  }));
+  document.getElementById('d-alerts-tbody').innerHTML = alerts.slice(0,5).map(a => `<tr>
+    <td><b>${esc(a.host)}</b></td><td>${esc(a.time)}</td>
+    <td><span class="badge b-${a.level}">${a.level}</span></td>
+    <td>[${esc(a.id)}] ${esc(a.title)}</td><td style="white-space:pre-line">${esc(a.detail)}</td>
+  </tr>`).join('') || '<tr><td colspan="5" style="color:var(--muted)">本次巡检未发现告警</td></tr>';
+}
+
+function showDailyModal(kind) {
+  const run = ACTIVE_DAILY;
+  const hosts = STATE.hosts || [];
+  const results = (run && run.results) || [];
+  const resByKey = Object.fromEntries(results.map(r => [r.key, r]));
+
+  if (kind === 'coverage') {
+    const doneHosts = hosts.filter(h => !!resByKey[`${h.ip}:${h.port}`]);
+    const missHosts = hosts.filter(h => !resByKey[`${h.ip}:${h.port}`]);
+    const rows = hosts.map(h => {
+      const k = `${h.ip}:${h.port}`;
+      const r = resByKey[k];
+      return `<tr class="${r ? 'link-row' : ''}" ${r ? `onclick="showDailyHostDetail('${esc(k)}')"` : ''}>
+        <td>${esc(h.group || '默认分组')}</td>
+        <td><b>${esc(h.name)}</b></td>
+        <td>${esc(h.ip)}:${h.port}</td>
+        <td>${r ? '<span class="badge b-OK">本次已执行</span>' : '<span class="badge b-WARN">本次未执行</span>'}</td>
+        <td>${r ? `<span class="badge b-${r.status}">${r.status}</span>` : '-'}</td>
+        <td style="font-size:12px;color:var(--muted)">${esc(h.last_check || '—')}</td>
+        <td>${r ? `<button class="btn btn-sm" onclick="event.stopPropagation();showDailyHostDetail('${esc(k)}')">查看主机</button>` : '-'}</td>
+      </tr>`;
+    }).join('') || '<tr><td colspan="7" style="color:var(--muted)">暂无纳管主机</td></tr>';
+    const body = `<div class="kv-grid">
+      <div><b>纳管主机总数：</b>${hosts.length} 台</div>
+      <div><b>本次已执行：</b><b style="color:var(--ok)">${doneHosts.length}</b> 台</div>
+      <div><b>本次未执行：</b><b style="color:var(--warn)">${missHosts.length}</b> 台</div>
+      <div><b>覆盖率：</b>${hosts.length ? Math.round(doneHosts.length*100/hosts.length) : 0}%</div>
+    </div>
+    <table><thead><tr><th>主机组</th><th>主机名</th><th>IP / 端口</th><th>覆盖状态</th><th>巡检结果</th><th>最近巡检</th><th>操作</th></tr></thead><tbody>${rows}</tbody></table>`;
+    openDetailModal('巡检覆盖率详情', body, run ? `批次时间：${run.time}` : '尚未执行巡检', '前往一键巡检', () => switchTab('daily-run'));
+    return;
+  }
+
+  if (!run) {
+    openDetailModal('提示', '<div style="color:var(--muted)">尚未执行日常巡检，请先前往「一键日常巡检」执行一次巡检。</div>', '');
+    return;
+  }
+
+  if (kind === 'online') {
+    const rows = results.map(r => `<tr class="link-row" onclick="showDailyHostDetail('${esc(r.key)}')">
+      <td>${esc(r.group || '默认分组')}</td>
+      <td><b>${esc(r.name)}</b></td>
+      <td>${esc(r.ip)}:${r.port}</td>
+      <td>${r.reachable ? '<span class="badge b-OK">在线成功</span>' : '<span class="badge b-FAIL">连接失败</span>'}</td>
+      <td>${r.reachable ? (r.latency_ms + ' ms') : '-'}</td>
+      <td>${r.reachable ? esc(r.sys?.os || '-') : `<span style="color:var(--crit)">${esc(r.error)}</span>`}</td>
+      <td><button class="btn btn-sm" onclick="event.stopPropagation();showDailyHostDetail('${esc(r.key)}')">详情</button></td>
+    </tr>`).join('');
+    const body = `<div class="kv-grid">
+      <div><b>本次受检：</b>${run.total} 台</div>
+      <div><b>在线成功：</b><b style="color:var(--ok)">${run.online}</b> 台</div>
+      <div><b>连接失败：</b><b style="color:var(--crit)">${run.offline}</b> 台</div>
+      <div><b>主机在线率：</b>${run.total ? Math.round(run.online*100/run.total) : 0}%</div>
+    </div>
+    <table><thead><tr><th>主机组</th><th>主机名</th><th>IP / 端口</th><th>状态</th><th>耗时</th><th>系统 / 失败原因</th><th>操作</th></tr></thead><tbody>${rows}</tbody></table>`;
+    openDetailModal('主机在线率详情', body, `批次 ${run.id} · ${run.time}`);
+    return;
+  }
+
+  if (kind === 'risk') {
+    const riskRows = [];
+    results.forEach(r => (r.checks || []).forEach(c => {
+      if (c.level === 'OK') return;
+      riskRows.push(`<tr>
+        <td><span class="badge" style="background:#eef5fc;color:#1b6ca8;font-size:11px">${esc(r.group||'默认分组')}</span><br><b>${esc(r.name)}</b><br><small style="color:var(--muted)">${esc(r.ip)}</small></td>
+        <td><b>${esc(c.id)}</b></td>
+        <td>${esc(c.cat)}</td>
+        <td>${esc(c.title)}</td>
+        <td><span class="badge b-${c.level}">${c.level}</span></td>
+        <td>${renderCheckDetailHTML(c, r)}</td>
+        <td>${c.advice ? `<code>${esc(c.advice)}</code>` : '-'}</td>
+      </tr>`);
+    }));
+    const body = `<div class="kv-grid">
+      <div><b>待处理风险总数：</b>${run.crit_total + run.warn_total} 项</div>
+      <div><b>严重 (CRIT)：</b><b style="color:var(--crit)">${run.crit_total}</b> 项</div>
+      <div><b>警告 (WARN)：</b><b style="color:var(--warn)">${run.warn_total}</b> 项</div>
+    </div>
+    <table><thead><tr><th>主机组 / 主机</th><th>编号</th><th>分类</th><th>检查项</th><th>级别</th><th>详细结果</th><th>整改建议</th></tr></thead>
+    <tbody>${riskRows.join('') || '<tr><td colspan="7" style="color:var(--ok)">本次巡检未发现异常风险</td></tr>'}</tbody></table>`;
+    openDetailModal('待处理风险详情', body, `批次 ${run.id} · ${run.time}`, '在下方明细中筛选异常', () => focusDailyDetail({ group: '', name: '', ip: '', level: 'BAD' }));
+    return;
+  }
+
+  if (kind === 'rack') {
+    const rows = results.map(r => `<tr class="link-row" onclick="showDailyHostDetail('${esc(r.key)}')">
+      <td>${esc(r.group || '默认分组')}</td>
+      <td><b>${esc(r.name)}</b><br><small style="color:var(--muted)">${esc(r.ip)}:${r.port}</small></td>
+      <td><span class="badge b-${r.status}">${r.status}</span></td>
+      <td><b>${r.score}</b></td>
+      <td>${r.reachable ? r.metrics.cpu_pct + '%' : '-'}</td>
+      <td>${r.reachable ? r.metrics.mem_pct + '%' : '-'}</td>
+      <td>${r.reachable ? r.metrics.disk_max_pct + '%' : '-'}</td>
+      <td>${r.reachable ? esc(r.metrics.load) : '-'}</td>
+      <td>${r.reachable ? `<b style="color:var(--crit)">${r.crit_cnt}</b> / <b style="color:var(--warn)">${r.warn_cnt}</b>` : `<span style="color:var(--crit)">${esc(r.error)}</span>`}</td>
+      <td><button class="btn btn-sm" onclick="event.stopPropagation();showDailyHostDetail('${esc(r.key)}')">查看单机</button></td>
+    </tr>`).join('');
+    const body = `<table><thead><tr><th>主机组</th><th>主机</th><th>状态</th><th>得分</th><th>CPU</th><th>内存</th><th>磁盘最高</th><th>负载</th><th>严重/警告</th><th>操作</th></tr></thead><tbody>${rows}</tbody></table>`;
+    openDetailModal(`主机机架汇总（共 ${results.length} 台）`, body, `批次 ${run.id} · ${run.time} · 点击任意行查看单机详细档案`);
+  }
+}
+
+function showDailyHostDetail(hostKey) {
+  const run = ACTIVE_DAILY;
+  if (!run) return;
+  const r = (run.results || []).find(x => x.key === hostKey);
+  if (!r) return;
+
+  if (!r.reachable) {
+    openDetailModal(
+      `主机详情 · ${r.name} (${r.ip})`,
+      `<div class="kv-grid"><div><b>主机组：</b>${esc(r.group||'默认分组')}</div><div><b>地址：</b>${esc(r.ip)}:${r.port}</div><div><b>状态：</b><span class="badge b-FAIL">连接失败</span></div></div>
+       <div style="color:var(--crit);padding:12px;background:var(--crit-bg);border-radius:6px">SSH 采集失败：${esc(r.error)}</div>`,
+      `批次 ${run.id} · ${run.time}`
+    );
+    return;
+  }
+
+  const th = STATE.thresholds || { disk_warn: 80, disk_crit: 90 };
+  const diskRows = (r.disks || []).map(d => {
+    const c = d.pct >= (th.disk_crit||90) ? 'var(--crit)' : (d.pct >= (th.disk_warn||80) ? 'var(--warn)' : 'var(--ok)');
+    return `<tr><td><code>${esc(d.fs)}</code></td><td><b>${esc(d.mount)}</b></td><td>${esc(d.size)}</td><td>${esc(d.used)}</td><td>${esc(d.avail)}</td><td style="font-weight:700;color:${c}">${d.pct}%</td></tr>`;
+  }).join('');
+
+  const chkRows = (r.checks || []).map(c => `<tr>
+    <td><b>${esc(c.id)}</b></td><td>${esc(c.cat)}</td><td>${esc(c.title)}</td>
+    <td><span class="badge b-${c.level}">${c.level}</span></td>
+    <td>${renderCheckDetailHTML(c, r)}</td>
+    <td>${c.advice ? `<code>${esc(c.advice)}</code>` : '-'}</td>
+  </tr>`).join('');
+
+  const body = `
+    <div class="kv-grid">
+      <div><b>主机组：</b>${esc(r.group || '默认分组')}</div>
+      <div><b>主机名：</b>${esc(r.sys.hostname || r.name)}</div>
+      <div><b>地址：</b>${esc(r.ip)}:${r.port}</div>
+      <div><b>健康分：</b><b style="color:var(--primary)">${r.score} / 100</b>（严重 ${r.crit_cnt} / 警告 ${r.warn_cnt}）</div>
+      <div><b>操作系统：</b>${esc(r.sys.os)}</div>
+      <div><b>内核/架构：</b>${esc(r.sys.kernel)} (${esc(r.sys.arch)})</div>
+      <div><b>CPU：</b>${r.sys.cpu_cores}核 · 使用率 ${r.metrics.cpu_pct}% · IOWait ${r.metrics.iowait_pct||0}%</div>
+      <div><b>内存 / Swap：</b>${r.metrics.mem_pct}% (${r.metrics.mem_total_mb}MB) / Swap ${r.metrics.swap_pct}%</div>
+      <div><b>负载：</b>${esc(r.metrics.load)}</div>
+      <div><b>运行时长：</b>${esc(r.sys.uptime)}</div>
+    </div>
+    <h3 style="margin:10px 0 6px">磁盘分区明细</h3>
+    <table><thead><tr><th>文件系统</th><th>挂载点</th><th>容量</th><th>已用</th><th>可用</th><th>使用率</th></tr></thead>
+    <tbody>${diskRows || '<tr><td colspan="6" style="color:var(--muted)">无数据</td></tr>'}</tbody></table>
+    <h3 style="margin:14px 0 6px">巡检检查项明细（共 ${(r.checks||[]).length} 项）</h3>
+    <table><thead><tr><th>编号</th><th>分类</th><th>检查项</th><th>级别</th><th>详细结果</th><th>整改建议</th></tr></thead>
+    <tbody>${chkRows}</tbody></table>`;
+
+  openDetailModal(
+    `单机巡检详情 · ${r.name} (${r.ip})`,
+    body,
+    `批次 ${run.id} · ${run.time} · 耗时 ${r.latency_ms}ms`,
+    '在下方明细中仅看此主机',
+    () => focusDailyDetail({ group: r.group || '默认分组', name: r.name, ip: r.ip, level: 'all' })
+  );
+}
+
+// ================= 合规概览 =================
+function onCompFilterChange(changed) {
+  if (changed === 'group') {
+    document.getElementById('c-flt-name').value = '';
+    document.getElementById('c-flt-ip').value = '';
+  } else if (changed === 'name') {
+    document.getElementById('c-flt-ip').value = '';
+  }
+  renderCompDetailTable();
+  highlightActiveDomainCard();
+}
+
+function resetCompFilters() {
+  document.getElementById('c-flt-group').value = '';
+  document.getElementById('c-flt-name').value = '';
+  document.getElementById('c-flt-ip').value = '';
+  document.getElementById('c-flt-domain').value = '';
+  setCompFilter('all', document.querySelector('[data-cf="all"]'));
+  highlightActiveDomainCard();
+}
+
+function highlightActiveDomainCard() {
+  const curDom = document.getElementById('c-flt-domain')?.value || '';
+  document.querySelectorAll('.domain-card').forEach(el => {
+    el.classList.toggle('active', curDom !== '' && el.dataset.domain === curDom);
+  });
+}
+
+function focusCompDetail(opts) {
+  if (opts.group !== undefined) document.getElementById('c-flt-group').value = opts.group;
+  renderCompDetailTable();
+  if (opts.name !== undefined) document.getElementById('c-flt-name').value = opts.name;
+  renderCompDetailTable();
+  if (opts.ip !== undefined) document.getElementById('c-flt-ip').value = opts.ip;
+  if (opts.domain !== undefined) document.getElementById('c-flt-domain').value = opts.domain;
+  if (opts.level) {
+    const btn = document.querySelector(`[data-cf="${opts.level}"]`);
+    setCompFilter(opts.level, btn);
+  } else {
+    renderCompDetailTable();
+  }
+  highlightActiveDomainCard();
+  const el = document.getElementById('comp-detail-card');
+  if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+function renderCompDetailTable() {
+  const run = ACTIVE_COMP;
+  const results = (run && run.results) || [];
+  populateHostFilterSelects(results, 'c-flt-group', 'c-flt-name', 'c-flt-ip');
+
+  const fg = document.getElementById('c-flt-group')?.value || '';
+  const fn = document.getElementById('c-flt-name')?.value || '';
+  const fi = document.getElementById('c-flt-ip')?.value || '';
+  const fd = document.getElementById('c-flt-domain')?.value || '';
+
+  const rows = [];
+  results.forEach(r => {
+    const rGrp = r.group || '默认分组';
+    if (fg && rGrp !== fg) return;
+    if (fn && r.name !== fn) return;
+    if (fi && r.ip !== fi) return;
+    (r.checks || []).forEach(c => {
+      const dom = c.domain || c.cat;
+      if (fd && dom !== fd) return;
+      if (COMP_FILTER === 'OK' && c.level !== 'OK') return;
+      if (COMP_FILTER === 'BAD' && c.level === 'OK') return;
+      if (COMP_FILTER === 'CRIT' && c.level !== 'CRIT') return;
+      if (COMP_FILTER === 'WARN' && c.level !== 'WARN') return;
+      rows.push(`<tr>
+        <td>
+          <span class="badge" style="background:#eef5fc;color:#1b6ca8;font-size:11px;margin-bottom:3px">${esc(rGrp)}</span><br>
+          <b>${esc(r.name)}</b><br><small style="color:var(--muted)">${esc(r.ip)}</small>
+        </td>
+        <td><b>${esc(c.id)}</b></td>
+        <td>${esc(dom)}</td>
+        <td>${esc(c.title)}</td>
+        <td><span class="badge b-${c.level}">${c.level}</span></td>
+        <td style="white-space:pre-line">${esc(c.detail)}</td>
+        <td>${c.advice ? `<code>${esc(c.advice)}</code>` : '-'}</td>
+      </tr>`);
+    });
+  });
+  const cntEl = document.getElementById('c-detail-cnt');
+  if (cntEl) cntEl.textContent = `（当前显示 ${rows.length} 项）`;
+  document.getElementById('c-detail-tbody').innerHTML = rows.join('') || '<tr><td colspan="7" style="color:var(--muted)">当前筛选条件下无合规项目</td></tr>';
+}
+
+function renderCompOverview() {
+  const run = ACTIVE_COMP;
+  if (!run) {
+    document.getElementById('comp-time').textContent = '（尚未执行等保三级合规检测）';
+    document.getElementById('c-score').textContent = '-';
+    document.getElementById('c-score-sub').textContent = '合规 0 / 采集 0 项';
+    document.getElementById('c-hosts').textContent = '0';
+    document.getElementById('c-hosts-sub').textContent = '在线 0 · 失败 0';
+    document.getElementById('c-crit').textContent = '0';
+    document.getElementById('c-warn').textContent = '0';
+    document.getElementById('c-domains').innerHTML = '<div style="color:var(--muted)">请先执行一键合规检测</div>';
+    document.getElementById('c-detail-tbody').innerHTML = '<tr><td colspan="7" style="color:var(--muted)">暂无合规检测数据</td></tr>';
+    return;
+  }
+  document.getElementById('comp-time').textContent = `上次合规 ${run.time} · 触发：${run.trigger}`;
+  document.getElementById('c-score').textContent = Number(run.avg_score || 0).toFixed(1);
+  document.getElementById('c-score-sub').textContent = `合规 ${run.ok_total||0} / 采集 ${(run.ok_total||0)+run.crit_total+run.warn_total} 项`;
+  document.getElementById('c-hosts').textContent = run.online;
+  document.getElementById('c-hosts-sub').textContent = `在线 ${run.online} · 失败 ${run.offline}`;
+  document.getElementById('c-crit').textContent = run.crit_total;
+  document.getElementById('c-warn').textContent = run.warn_total;
+
+  // 控制域统计（每个控制域卡片均可单独点击查看该控制域内容）
+  const domains = ['身份鉴别','访问控制','安全审计','入侵防范','集中管控'];
+  const curDom = document.getElementById('c-flt-domain')?.value || '';
+  let html = '';
+  domains.forEach(d => {
+    let ok = 0, crit = 0, warn = 0;
+    (run.results || []).forEach(r => (r.checks || []).forEach(c => {
+      if ((c.domain || c.cat) === d) {
+        if (c.level === 'OK') ok++;
+        else if (c.level === 'CRIT') crit++;
+        else warn++;
+      }
+    }));
+    const bad = crit + warn;
+    const pct = (ok + bad) ? Math.round(ok * 100 / (ok + bad)) : 100;
+    const barColor = crit > 0 ? '#dc2626' : (warn > 0 ? '#d97706' : '#16a34a');
+    html += `<div class="domain-card ${curDom === d ? 'active' : ''}" data-domain="${d}" onclick="showCompDomainModal('${d}')" title="点击查看「${d}」全部核查内容">
+      <div class="row" style="justify-content:space-between;margin-bottom:4px">
+        <b>${d}</b>
+        <span style="font-size:12px;color:var(--primary)">查看详情 ›</span>
+      </div>
+      <div style="font-size:12px;color:var(--muted)">合规 <b style="color:var(--ok)">${ok}</b> · 严重 <b style="color:var(--crit)">${crit}</b> · 警告 <b style="color:var(--warn)">${warn}</b></div>
+      <div class="progress" style="height:7px;margin-top:8px"><div class="progress-bar" style="width:${pct}%;background:${barColor}"></div></div>
+    </div>`;
+  });
+  document.getElementById('c-domains').innerHTML = html;
+
+  renderCompDetailTable();
+}
+
+function showCompModal(kind) {
+  const run = ACTIVE_COMP;
+  if (!run) {
+    openDetailModal('提示', '<div style="color:var(--muted)">尚未执行等保三级合规检测，请先前往「一键合规检测」执行一次检测。</div>', '');
+    return;
+  }
+  const results = run.results || [];
+
+  if (kind === 'hosts') {
+    const rows = results.map(r => `<tr class="link-row" onclick="showCompHostDetail('${esc(r.key)}')">
+      <td>${esc(r.group || '默认分组')}</td>
+      <td><b>${esc(r.name)}</b></td>
+      <td>${esc(r.ip)}:${r.port}</td>
+      <td>${r.reachable ? '<span class="badge b-OK">在线</span>' : '<span class="badge b-FAIL">失败</span>'}</td>
+      <td><b>${r.score}</b></td>
+      <td>${r.reachable ? `<b style="color:var(--crit)">${r.crit_cnt}</b> / <b style="color:var(--warn)">${r.warn_cnt}</b> / <b style="color:var(--ok)">${r.ok_cnt||0}</b>` : `<span style="color:var(--crit)">${esc(r.error)}</span>`}</td>
+      <td><button class="btn btn-sm" onclick="event.stopPropagation();showCompHostDetail('${esc(r.key)}')">查看主机</button></td>
+    </tr>`).join('');
+    const body = `<div class="kv-grid">
+      <div><b>受检主机总数：</b>${run.total} 台</div>
+      <div><b>在线成功：</b><b style="color:var(--ok)">${run.online}</b> 台</div>
+      <div><b>连接失败：</b><b style="color:var(--crit)">${run.offline}</b> 台</div>
+      <div><b>平均合规分：</b>${Number(run.avg_score||0).toFixed(1)}</div>
+    </div>
+    <table><thead><tr><th>主机组</th><th>主机名</th><th>IP / 端口</th><th>状态</th><th>合规分</th><th>严重 / 警告 / 合规</th><th>操作</th></tr></thead><tbody>${rows}</tbody></table>`;
+    openDetailModal('受检主机详情（等保三级）', body, `批次 ${run.id} · ${run.time} · 点击行可查看单机合规明细`);
+    return;
+  }
+
+  if (kind === 'CRIT' || kind === 'WARN') {
+    const label = kind === 'CRIT' ? '严重不合规' : '警告不合规';
+    const rows = [];
+    results.forEach(r => (r.checks || []).forEach(c => {
+      if (c.level !== kind) return;
+      rows.push(`<tr>
+        <td><span class="badge" style="background:#eef5fc;color:#1b6ca8;font-size:11px">${esc(r.group||'默认分组')}</span><br><b>${esc(r.name)}</b><br><small style="color:var(--muted)">${esc(r.ip)}</small></td>
+        <td><b>${esc(c.id)}</b></td>
+        <td>${esc(c.domain || c.cat)}</td>
+        <td>${esc(c.title)}</td>
+        <td><span class="badge b-${c.level}">${c.level}</span></td>
+        <td style="white-space:pre-line">${esc(c.detail)}</td>
+        <td>${c.advice ? `<code>${esc(c.advice)}</code>` : '-'}</td>
+      </tr>`);
+    }));
+    const body = `<table><thead><tr><th>主机组 / 主机</th><th>编号</th><th>控制域</th><th>检查项</th><th>级别</th><th>核查结果</th><th>整改建议</th></tr></thead>
+      <tbody>${rows.join('') || `<tr><td colspan="7" style="color:var(--ok)">本次未发现${label}项</td></tr>`}</tbody></table>`;
+    openDetailModal(`${label}明细（共 ${rows.length} 项）`, body, `批次 ${run.id} · ${run.time}`, `在下方明细中筛选${label}`, () => focusCompDetail({ group: '', name: '', ip: '', domain: '', level: kind }));
+  }
+}
+
+function showCompHostDetail(hostKey) {
+  const run = ACTIVE_COMP;
+  if (!run) return;
+  const r = (run.results || []).find(x => x.key === hostKey);
+  if (!r) return;
+  if (!r.reachable) {
+    openDetailModal(`主机合规详情 · ${r.name}`, `<div style="color:var(--crit)">连接失败：${esc(r.error)}</div>`, `批次 ${run.id}`);
+    return;
+  }
+  const rows = (r.checks || []).map(c => `<tr>
+    <td><b>${esc(c.id)}</b></td><td>${esc(c.domain || c.cat)}</td><td>${esc(c.title)}</td>
+    <td><span class="badge b-${c.level}">${c.level}</span></td>
+    <td style="white-space:pre-line">${esc(c.detail)}</td>
+    <td>${c.advice ? `<code>${esc(c.advice)}</code>` : '-'}</td>
+  </tr>`).join('');
+  const body = `<div class="kv-grid">
+    <div><b>主机组：</b>${esc(r.group||'默认分组')}</div>
+    <div><b>主机：</b>${esc(r.name)} (${esc(r.ip)}:${r.port})</div>
+    <div><b>合规分：</b><b style="color:var(--primary)">${r.score}</b></div>
+    <div><b>统计：</b>严重 ${r.crit_cnt} / 警告 ${r.warn_cnt} / 合规 ${r.ok_cnt||0}</div>
+  </div>
+  <table><thead><tr><th>编号</th><th>控制域</th><th>检查项</th><th>级别</th><th>核查结果</th><th>整改建议</th></tr></thead><tbody>${rows}</tbody></table>`;
+  openDetailModal(
+    `单机等保三级合规明细 · ${r.name} (${r.ip})`,
+    body,
+    `批次 ${run.id} · ${run.time}`,
+    '在下方明细中仅看此主机',
+    () => focusCompDetail({ group: r.group || '默认分组', name: r.name, ip: r.ip, domain: '', level: 'all' })
+  );
+}
+
+function showCompDomainModal(domainName) {
+  const run = ACTIVE_COMP;
+  if (!run) return;
+  const rows = [];
+  let ok = 0, crit = 0, warn = 0;
+  (run.results || []).forEach(r => (r.checks || []).forEach(c => {
+    if ((c.domain || c.cat) !== domainName) return;
+    if (c.level === 'OK') ok++; else if (c.level === 'CRIT') crit++; else warn++;
+    rows.push(`<tr>
+      <td><span class="badge" style="background:#eef5fc;color:#1b6ca8;font-size:11px">${esc(r.group||'默认分组')}</span><br><b>${esc(r.name)}</b><br><small style="color:var(--muted)">${esc(r.ip)}</small></td>
+      <td><b>${esc(c.id)}</b></td>
+      <td>${esc(c.title)}</td>
+      <td><span class="badge b-${c.level}">${c.level}</span></td>
+      <td style="white-space:pre-line">${esc(c.detail)}</td>
+      <td>${c.advice ? `<code>${esc(c.advice)}</code>` : '-'}</td>
+    </tr>`);
+  }));
+  const body = `<div class="kv-grid">
+    <div><b>控制域：</b>${esc(domainName)}</div>
+    <div><b>合规项：</b><b style="color:var(--ok)">${ok}</b></div>
+    <div><b>严重不合规：</b><b style="color:var(--crit)">${crit}</b></div>
+    <div><b>警告不合规：</b><b style="color:var(--warn)">${warn}</b></div>
+  </div>
+  <table><thead><tr><th>主机组 / 主机</th><th>编号</th><th>检查项</th><th>级别</th><th>核查结果</th><th>整改建议</th></tr></thead>
+  <tbody>${rows.join('') || '<tr><td colspan="6" style="color:var(--muted)">该控制域暂无检测数据</td></tr>'}</tbody></table>`;
+  openDetailModal(
+    `等保三级控制域 · ${domainName}`,
+    body,
+    `批次 ${run.id} · ${run.time} · 共 ${rows.length} 条记录`,
+    `在下方明细表中仅看「${domainName}」`,
+    () => focusCompDetail({ domain: domainName, level: 'all' })
+  );
+}
+
+// ================= 主机选择（支持分组筛选 + 按分组批量勾选） =================
+const RUN_SELECTED = { daily: null, comp: null };
+
+function renderHostSelectors() {
+  renderRunHostPicker('daily');
+  renderRunHostPicker('comp');
+}
+
+function renderRunHostPicker(mode) {
+  const hosts = STATE.hosts || [];
+  const selEl = document.getElementById(mode + '-group-sel');
+  const barEl = document.getElementById(mode + '-groups-bar');
+  const boxEl = document.getElementById(mode + '-hosts-box');
+  if (!selEl || !barEl || !boxEl) return;
+
+  if (RUN_SELECTED[mode] === null) {
+    RUN_SELECTED[mode] = new Set(hosts.map(h => h.id));
+  } else {
+    const validIds = new Set(hosts.map(h => h.id));
+    for (const id of [...RUN_SELECTED[mode]]) {
+      if (!validIds.has(id)) RUN_SELECTED[mode].delete(id);
+    }
+  }
+  const selected = RUN_SELECTED[mode];
+
+  const groups = [...new Set(hosts.map(h => h.group || '默认分组'))].sort();
+  const curGroup = selEl.value;
+  selEl.innerHTML = '<option value="">全部分组</option>' + groups.map(g => `<option value="${esc(g)}">${esc(g)}</option>`).join('');
+  selEl.value = groups.includes(curGroup) ? curGroup : '';
+
+  // 分组快捷勾选 chips
+  barEl.innerHTML = groups.map(g => {
+    const gHosts = hosts.filter(h => (h.group || '默认分组') === g);
+    const selInG = gHosts.filter(h => selected.has(h.id)).length;
+    const allInG = gHosts.length > 0 && selInG === gHosts.length;
+    return `<label class="group-chip">
+      <input type="checkbox" class="${mode}-grp-chk" data-group="${esc(g)}" ${allInG ? 'checked' : ''} onchange="toggleGroupHosts('${mode}', this.dataset.group, this.checked)">
+      <span>${esc(g)} (${selInG}/${gHosts.length})</span>
+    </label>`;
+  }).join('') || '<span style="color:var(--muted);font-size:12px">暂无分组</span>';
+
+  // 设置部分选中 indeterminate 状态
+  barEl.querySelectorAll(`.${mode}-grp-chk`).forEach(cb => {
+    const g = cb.dataset.group;
+    const gHosts = hosts.filter(h => (h.group || '默认分组') === g);
+    const selInG = gHosts.filter(h => selected.has(h.id)).length;
+    cb.indeterminate = selInG > 0 && selInG < gHosts.length;
+  });
+
+  // 根据分组下拉筛选展示主机
+  const visibleHosts = selEl.value ? hosts.filter(h => (h.group || '默认分组') === selEl.value) : hosts;
+  const cls = mode === 'daily' ? 'daily-host-chk' : 'comp-host-chk';
+  boxEl.innerHTML = visibleHosts.map(h => `<label class="chk-box">
+    <input type="checkbox" class="${cls}" value="${esc(h.id)}" ${selected.has(h.id) ? 'checked' : ''} onchange="onSingleHostToggle('${mode}', this.value, this.checked)">
+    <span><b>${esc(h.name)}</b> <small style="color:var(--muted);font-weight:400">${esc(h.ip)} · ${esc(h.group || '默认分组')}</small></span>
+  </label>`).join('') || '<span style="color:var(--muted)">当前分组下暂无主机，请先在「主机管理」添加</span>';
+
+  const cntEl = document.getElementById(mode + '-sel-cnt');
+  if (cntEl) cntEl.textContent = `（已选 ${selected.size} / 共 ${hosts.length} 台）`;
+}
+
+function onRunGroupSelect(mode) {
+  const hosts = STATE.hosts || [];
+  const g = document.getElementById(mode + '-group-sel').value;
+  // 切换到指定分组时，自动仅选中该分组主机（所见即所得）；切回全部分组则恢复全选
+  if (g) {
+    RUN_SELECTED[mode] = new Set(hosts.filter(h => (h.group || '默认分组') === g).map(h => h.id));
+  } else {
+    RUN_SELECTED[mode] = new Set(hosts.map(h => h.id));
+  }
+  renderRunHostPicker(mode);
+}
+
+function toggleGroupHosts(mode, groupName, checked) {
+  const hosts = STATE.hosts || [];
+  if (!RUN_SELECTED[mode]) RUN_SELECTED[mode] = new Set();
+  hosts.forEach(h => {
+    if ((h.group || '默认分组') === groupName) {
+      if (checked) RUN_SELECTED[mode].add(h.id);
+      else RUN_SELECTED[mode].delete(h.id);
+    }
+  });
+  renderRunHostPicker(mode);
+}
+
+function onSingleHostToggle(mode, hostId, checked) {
+  if (!RUN_SELECTED[mode]) RUN_SELECTED[mode] = new Set();
+  if (checked) RUN_SELECTED[mode].add(hostId);
+  else RUN_SELECTED[mode].delete(hostId);
+  renderRunHostPicker(mode);
+}
+
+function toggleAllHosts(mode) {
+  const hosts = STATE.hosts || [];
+  const g = document.getElementById(mode + '-group-sel')?.value || '';
+  const visible = g ? hosts.filter(h => (h.group || '默认分组') === g) : hosts;
+  if (!RUN_SELECTED[mode]) RUN_SELECTED[mode] = new Set();
+  const allChecked = visible.length > 0 && visible.every(h => RUN_SELECTED[mode].has(h.id));
+  visible.forEach(h => {
+    if (allChecked) RUN_SELECTED[mode].delete(h.id);
+    else RUN_SELECTED[mode].add(h.id);
+  });
+  renderRunHostPicker(mode);
+}
+
+async function startRun(taskType) {
+  const mode = taskType === 'daily' ? 'daily' : 'comp';
+  const catCls = taskType === 'daily' ? '.daily-cat:checked' : '.comp-cat:checked';
+  const hostIds = [...(RUN_SELECTED[mode] || new Set())];
+  const cats = [...document.querySelectorAll(catCls)].map(b => b.value);
+  if (!hostIds.length) { alert('请至少选择一台主机'); return; }
+  if (!cats.length) { alert('请至少保留一个巡检项目'); return; }
+
+  const res = await fetch('/api/run', {
+    method:'POST', headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({ host_ids: hostIds, categories: cats, task_type: taskType })
+  });
+  const d = await res.json();
+  if (!res.ok || d.error) { alert(d.error || '启动失败'); return; }
+  switchTab(taskType === 'daily' ? 'daily-overview' : 'comp-overview');
+  beginPoll();
+}
+
+async function exportHTML(mode, runId) {
+  const run = mode === 'compliance' ? ACTIVE_COMP : ACTIVE_DAILY;
+  const rid = runId || (run ? run.id : '');
+  try {
+    const res = await fetch('/api/dialog/save-report', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ run_id: rid, mode: mode || '' })
+    });
+    const d = await res.json();
+    if (d.canceled) return;
+    if (d.ok) { alert('✅ 报告已保存至：\n' + d.path); return; }
+    alert('❌ 导出失败：' + (d.error || '未知错误'));
+  } catch (e) {
+    window.location.href = `/api/report/export?run_id=${encodeURIComponent(rid)}&mode=${encodeURIComponent(mode)}`;
+  }
+}
+
+async function exportCSV(runId) {
+  try {
+    const res = await fetch('/api/dialog/save-csv', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ run_id: runId })
+    });
+    const d = await res.json();
+    if (d.canceled) return;
+    if (d.ok) { alert('✅ CSV 已保存至：\n' + d.path); return; }
+    alert('❌ 导出 CSV 失败：' + (d.error || '未知错误'));
+  } catch (e) {
+    window.location.href = `/api/report/csv?run_id=${encodeURIComponent(runId)}`;
+  }
+}
+
+async function backupDBNative() {
+  try {
+    const res = await fetch('/api/dialog/backup-db', { method: 'POST' });
+    const d = await res.json();
+    if (d.canceled) return;
+    if (d.ok) { alert('✅ 数据库已备份至：\n' + d.path); return; }
+    alert('❌ 备份失败：' + (d.error || '未知错误'));
+  } catch (e) {
+    window.location.href = '/api/db/backup';
+  }
+}
+
+async function pickKeyPath() {
+  try {
+    const res = await fetch('/api/dialog/open-key', { method: 'POST' });
+    const d = await res.json();
+    if (d.ok && !d.canceled && d.path) {
+      document.getElementById('h-key-path').value = d.path;
+    } else if (!d.ok && d.error) {
+      showMsg('host-msg', false, '打开文件选择框失败：' + d.error);
+    }
+  } catch (e) {
+    showMsg('host-msg', false, '无法调用本地文件选择框，请手动输入路径');
+  }
+}
+
+async function loadTrend() {
+  const hk = document.getElementById('res-host-sel').value;
+  const wrap = document.getElementById('trend-charts');
+  if (!hk) { wrap.innerHTML = '<div class="card">暂无主机</div>'; return; }
+  const res = await fetch('/api/trend?host_key=' + encodeURIComponent(hk));
+  const d = await res.json();
+  const pts = d.points || [];
+  if (!pts.length) { wrap.innerHTML = '<div class="card">该主机暂无历史采样点</div>'; return; }
+
+  const drawSVG = (title, unit, key, maxVal, color) => {
+    const vals = pts.map(p => Number(p[key]) || 0);
+    const mx = Math.max(...vals), mn = Math.min(...vals), avg = (vals.reduce((a,b)=>a+b,0)/vals.length).toFixed(1);
+    const yMax = Math.max(maxVal, mx || 1);
+    const W = 500, H = 130, P = 18;
+    const coords = pts.map((p, i) => {
+      const x = pts.length === 1 ? W/2 : P + (i * (W - 2*P)) / (pts.length - 1);
+      const y = H - P - ((Number(p[key]) || 0) / yMax) * (H - 2*P);
+      return `${x.toFixed(1)},${y.toFixed(1)}`;
+    });
+    const circles = coords.map((c, i) => {
+      const [x, y] = c.split(',');
+      return `<circle cx="${x}" cy="${y}" r="3.5" fill="${color}"><title>${pts[i].time}: ${vals[i]}${unit}</title></circle>`;
+    }).join('');
+    return `<div class="card">
+      <div class="row" style="justify-content:space-between"><b>${title}</b><span style="font-size:12px;color:var(--muted)">最新 ${vals[vals.length-1]}${unit} · 最大 ${mx}${unit} · 最小 ${mn}${unit} · 平均 ${avg}${unit}</span></div>
+      <svg viewBox="0 0 ${W} ${H}" style="width:100%;height:140px;margin-top:8px;background:#f8fafc;border-radius:6px">
+        <polyline fill="none" stroke="${color}" stroke-width="2" points="${coords.join(' ')}"/>
+        ${circles}
+      </svg>
+    </div>`;
+  };
+  wrap.innerHTML =
+    drawSVG('CPU 使用率', '%', 'cpu', 100, '#2563eb') +
+    drawSVG('内存使用率', '%', 'mem', 100, '#16a34a') +
+    drawSVG('最高磁盘使用率', '%', 'disk', 100, '#d97706') +
+    drawSVG('系统 1 分钟负载', '', 'load_1m', 4, '#7c3aed');
+}
+
+function renderCoverage() {
+  const hosts = STATE.hosts || [];
+  // 更新资源下拉框
+  const resSel = document.getElementById('res-host-sel');
+  const cur = resSel.value;
+  resSel.innerHTML = hosts.map(h => `<option value="${esc(h.ip + ':' + h.port)}">${esc(h.name)} (${esc(h.ip)}:${h.port})</option>`).join('');
+  if (cur) resSel.value = cur;
+}
+
+// ================= 安全加固 =================
+function renderHarden() {
+  const run = ACTIVE_COMP || STATE.latest_compliance;
+  const sel = document.getElementById('harden-host-sel');
+  const cur = sel.value;
+  const results = (run && run.results) || [];
+  sel.innerHTML = '<option value="">全部主机</option>' + results.map(r => `<option value="${esc(r.key)}">${esc(r.name)} (${esc(r.ip)})</option>`).join('');
+  sel.value = cur;
+
+  const rows = [];
+  results.forEach(r => {
+    if (sel.value && r.key !== sel.value) return;
+    (r.checks || []).forEach(c => {
+      if (c.level === 'OK') return; // 加固页仅显示待整改项，避免干扰
+      const canAuto = AUTO_FIXABLE.includes(c.id);
+      rows.push(`<tr>
+        <td><b>${esc(r.name)}</b><br><small style="color:var(--muted)">${esc(r.ip)}</small></td>
+        <td><b>${esc(c.id)}</b></td>
+        <td>${esc(c.domain || c.cat)}</td>
+        <td>${esc(c.title)}</td>
+        <td><span class="badge b-${c.level}">${c.level}</span></td>
+        <td>${esc(c.detail)}</td>
+        <td>${c.advice ? `<code>${esc(c.advice)}</code>` : '-'}</td>
+        <td class="row" style="gap:6px">
+          ${canAuto
+            ? `<button class="btn btn-red btn-sm" onclick="applyHardenFix('${esc(r.host_id)}','${esc(r.name)}','${esc(c.id)}','${esc(c.title)}')">在线修改</button>`
+            : `<button class="btn btn-gray btn-sm" onclick="manualHarden('${esc(r.name)}','${esc(c.id)}','${esc(c.title)}','${esc(c.advice)}')">人工处理</button>`}
+          <button class="btn btn-sm" onclick="openTicket('${esc(r.key)}','${esc(r.name)}','${esc(c.id)}','${esc(c.title)}','${esc(c.level)}')">登记整改</button>
+        </td>
+      </tr>`);
+    });
+  });
+  document.getElementById('harden-tbody').innerHTML = rows.join('') || '<tr><td colspan="8" style="color:var(--muted)">暂无待整改合规项，请先执行等保三级合规检测，或当前均已合规。</td></tr>';
+}
+
+async function applyHardenFix(hostId, hostName, checkId, title) {
+  const impact = HARDEN_IMPACT[checkId] || "该操作将修改主机安全配置，可能影响相关业务，请谨慎确认。";
+  const msg =
+    `⚠️ 等保三级安全加固变更确认\n\n` +
+    `主机：${hostName}\n` +
+    `检查项：[${checkId}] ${title}\n\n` +
+    `【影响业务说明】\n${impact}\n\n` +
+    `【操作风险告警】\n` +
+    `1. 该操作将直接通过 SSH 修改远程主机系统配置，属于变更操作；\n` +
+    `2. 请确保已评估业务影响并在维护窗口执行；\n` +
+    `3. 建议保留配置备份；\n` +
+    `4. 变更完成后重新执行合规检测以验证加固效果。\n\n` +
+    `确认要执行在线修改吗？`;
+  if (!confirm(msg)) return;
+
+  const res = await fetch('/api/harden/apply', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ host_id: hostId, check_id: checkId, confirm: true })
+  });
+  const d = await res.json();
+  if (d.ok) {
+    alert(`✅ 修复命令已执行成功。\n\n输出：${d.output || '(无)'}\n\n请重新执行一次合规检测以验证加固效果。`);
+    await loadState(true);
+  } else if (d.need_sudo) {
+    alert(
+      `⚠️ 权限不足，无法执行在线修改（Ubuntu 普通用户需 sudo）\n\n` +
+      `${d.error || ''}\n\n` +
+      `【推荐解决方式】\n` +
+      `1. 主机管理 → 编辑该主机 → SSH 用户名改为 root；\n` +
+      `2. 或在目标 Ubuntu 主机执行：\n` +
+      `   echo '<当前用户> ALL=(ALL) NOPASSWD: ALL' | sudo tee /etc/sudoers.d/shaofeng\n` +
+      `   sudo chmod 440 /etc/sudoers.d/shaofeng\n` +
+      `   sudo visudo -c\n` +
+      `3. 或在维护窗口手动执行建议命令。\n\n` +
+      `配置完成后重新点击「在线修改」即可。`
+    );
+  } else {
+    alert(`❌ 执行失败：${d.error || '未知错误'}`);
+  }
+}
+
+function manualHarden(hostName, checkId, title, advice) {
+  const impact = HARDEN_IMPACT[checkId] || "该操作将修改主机安全配置，可能影响相关业务，请谨慎确认。";
+  alert(
+    `⚠️ 等保三级安全加固（需人工处理）\n\n` +
+    `主机：${hostName}\n` +
+    `检查项：[${checkId}] ${title}\n\n` +
+    `【影响业务说明】\n${impact}\n\n` +
+    `【建议人工命令】\n${advice || '请参照等保基线文档人工处理'}\n\n` +
+    `该项目涉及参数解析或高风险操作，未开放自动在线修改，请在维护窗口手动执行。`
+  );
+}
+
+let PENDING_TICKET = null;
+function openTicket(hostKey, hostName, checkId, title, level) {
+  PENDING_TICKET = { host_key: hostKey, host_name: hostName, check_id: checkId, title, level };
+  document.getElementById('tk-summary').innerHTML =
+    `<b>主机：</b>${esc(hostName)} (${esc(hostKey)}) &nbsp; <b>检查项：</b>[${esc(checkId)}] ${esc(title)} <span class="badge b-${level}">${level}</span>`;
+  document.getElementById('tk-reviewer').value = STATE.profile?.inspector || '';
+  document.getElementById('tk-note').value = '';
+  document.getElementById('ticket-modal').classList.add('open');
+  setTimeout(() => document.getElementById('tk-reviewer').focus(), 50);
+}
+function closeTicketModal() {
+  document.getElementById('ticket-modal').classList.remove('open');
+  PENDING_TICKET = null;
+}
+async function submitTicketModal() {
+  if (!PENDING_TICKET) return;
+  const payload = {
+    ...PENDING_TICKET,
+    status: 'open',
+    reviewer: document.getElementById('tk-reviewer').value.trim(),
+    note: document.getElementById('tk-note').value.trim()
+  };
+  closeTicketModal();
+  await fetch('/api/tickets', {
+    method: 'POST', headers: {'Content-Type':'application/json'},
+    body: JSON.stringify(payload)
+  });
+  await loadState(true);
+  switchTab('tickets');
+}
+
+async function updateTicketStatus(id, hostKey, hostName, checkId, title, level, status, reviewer, note) {
+  await fetch('/api/tickets', {
+    method: 'POST', headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({ id, host_key: hostKey, host_name: hostName, check_id: checkId, title, level, status, reviewer, note })
+  });
+  await loadState(true);
+}
+
+function renderTickets() {
+  const list = STATE.tickets || [];
+  const lbl = { open: '待整改', fixed: '已整改', verified: '已复核' };
+  document.getElementById('tickets-tbody').innerHTML = list.map(t => `<tr>
+    <td><b>${esc(t.host_name)}</b><br><small style="color:var(--muted)">${esc(t.host_key)}</small></td>
+    <td><b>${esc(t.check_id)}</b></td><td>${esc(t.title)}</td>
+    <td><span class="badge b-${t.status}">${lbl[t.status] || t.status}</span></td>
+    <td>${esc(t.reviewer || '-')}</td><td>${esc(t.note || '-')}</td>
+    <td style="font-size:12px;color:var(--muted)">${esc(t.updated_at)}</td>
+    <td class="row" style="gap:6px">
+      <button class="btn btn-sm" onclick="updateTicketStatus('${esc(t.id)}','${esc(t.host_key)}','${esc(t.host_name)}','${esc(t.check_id)}','${esc(t.title)}','${esc(t.level)}','fixed','${esc(t.reviewer)}','${esc(t.note)}')">标为已整改</button>
+      <button class="btn btn-green btn-sm" onclick="updateTicketStatus('${esc(t.id)}','${esc(t.host_key)}','${esc(t.host_name)}','${esc(t.check_id)}','${esc(t.title)}','${esc(t.level)}','verified','${esc(t.reviewer)}','${esc(t.note)}')">复核通过</button>
+    </td>
+  </tr>`).join('') || '<tr><td colspan="8" style="color:var(--muted)">暂无整改工单</td></tr>';
+}
+
+function renderBaseline() {
+  const box = document.getElementById('baseline-box');
+  if (!ACTIVE_DIFF || !ACTIVE_DIFF.enabled) {
+    box.innerHTML = '<p style="color:var(--muted);margin:0">当前未设置对比基线，请在「历史报告」中选择批次点击「设为基线」。</p>';
+    return;
+  }
+  const wLi = (ACTIVE_DIFF.worse || []).map(x => `<li style="color:var(--crit)">${esc(x)}</li>`).join('') || '<li>无新增恶化项</li>';
+  const bLi = (ACTIVE_DIFF.better || []).map(x => `<li style="color:var(--ok)">${esc(x)}</li>`).join('') || '<li>无改善项</li>';
+  box.innerHTML = `<div class="card-title">基准时间：${esc(ACTIVE_DIFF.baseline_time)}</div>
+    <div class="grid-2">
+      <div><b>新增 / 恶化项（${(ACTIVE_DIFF.worse||[]).length}）：</b><ul>${wLi}</ul></div>
+      <div><b>改善 / 已修复项（${(ACTIVE_DIFF.better||[]).length}）：</b><ul>${bLi}</ul></div>
+    </div>`;
+}
+
+// ================= 定时任务（支持可选任务类型/项目/主机） =================
+function renderScheduleCategories(selected) {
+  const taskType = document.getElementById('sch-task-type').value;
+  const cats = taskType === 'compliance' ? COMP_CATS : DAILY_CATS;
+  const selSet = new Set(selected && selected.length ? selected : cats.map(c => c[0]));
+  document.getElementById('sch-cats-box').innerHTML = cats.map(([k, label]) =>
+    `<label class="chk-box"><input type="checkbox" class="sch-cat" value="${k}" ${selSet.has(k) ? 'checked' : ''}> ${label}</label>`
+  ).join('');
+}
+
+function renderScheduleHosts(selected) {
+  const hosts = STATE.hosts || [];
+  const selSet = new Set(selected && selected.length ? selected : hosts.map(h => h.id));
+  document.getElementById('sch-hosts-box').innerHTML = hosts.map(h =>
+    `<label class="chk-box"><input type="checkbox" class="sch-host" value="${esc(h.id)}" ${selSet.has(h.id) ? 'checked' : ''}>
+      <span><b>${esc(h.name)}</b> <small style="color:var(--muted);font-weight:400">${esc(h.ip)}</small></span></label>`
+  ).join('') || '<span style="color:var(--muted)">暂无主机</span>';
+}
+
+function resetScheduleForm() {
+  document.getElementById('sch-id').value = '';
+  document.getElementById('sch-name').value = '';
+  document.getElementById('sch-enabled').value = '1';
+  document.getElementById('sch-task-type').value = 'daily';
+  document.getElementById('sch-check-mode').value = 'snapshot';
+  document.getElementById('sch-mode').value = 'interval';
+  document.getElementById('sch-iv').value = 60;
+  document.getElementById('sch-daily').value = '02:00';
+  document.getElementById('sch-last-run').value = '—';
+  document.getElementById('sch-next-run').value = '—';
+  document.getElementById('sch-last-status').value = '—';
+  document.getElementById('sch-cur-tip').textContent = '新建任务';
+  toggleSchMode();
+  renderScheduleCategories();
+  renderScheduleHosts();
+}
+
+function renderSchedules() {
+  const list = STATE.schedules || [];
+  const enabledCnt = list.filter(t => t.enabled).length;
+  document.getElementById('sch-count-tip').textContent = `共 ${list.length} 个任务 · ${enabledCnt} 个启用`;
+  document.getElementById('sch-list').innerHTML = list.map(t => {
+    const typeLabel = t.task_type === 'compliance' ? '等保三级合规' : '日常巡检';
+    const modeLabel = t.mode === 'daily' ? '每日 ' + esc(t.daily_at) : '每 ' + t.interval_min + ' 分钟';
+    return `<div class="task-card">
+      <div>
+        <div style="font-weight:700;font-size:15px">${esc(t.name)} <span class="badge b-${t.enabled?'OK':'WARN'}">${t.enabled?'已启用':'已暂停'}</span> <span class="badge" style="background:#e0f2fe;color:#0369a1">${typeLabel}</span></div>
+        <div style="font-size:12.5px;color:var(--muted);margin-top:4px">
+          执行主机 ${t.host_ids && t.host_ids.length ? t.host_ids.length : '全部'} 台 · 巡检项目 ${t.categories && t.categories.length ? t.categories.length : '全部'} 项 · ${modeLabel} · 下次 ${esc(t.next_run || '—')}
+        </div>
+        <div style="font-size:12px;color:var(--muted);margin-top:2px">上次 ${esc(t.last_run || '—')} · ${esc(t.last_status || '—')}</div>
+      </div>
+      <div class="row">
+        <label class="switch"><input type="checkbox" ${t.enabled?'checked':''} onchange="toggleSchedule('${esc(t.id)}')"><span class="slider"></span></label>
+        <span style="font-size:12px">${t.enabled?'启用':'启用'}</span>
+        <button class="btn btn-sm btn-gray" onclick="runScheduleNow('${esc(t.id)}')">立即执行</button>
+        <button class="btn btn-sm" onclick="editSchedule('${esc(t.id)}')">编辑</button>
+        <button class="btn btn-sm btn-red" onclick="deleteSchedule('${esc(t.id)}')">删除</button>
+      </div>
+    </div>`;
+  }).join('') || '<div style="color:var(--muted)">暂无定时任务，请在上方配置并保存</div>';
+}
+
+function editSchedule(id) {
+  const t = (STATE.schedules || []).find(x => x.id === id);
+  if (!t) return;
+  document.getElementById('sch-id').value = t.id;
+  document.getElementById('sch-name').value = t.name;
+  document.getElementById('sch-enabled').value = t.enabled ? '1' : '0';
+  document.getElementById('sch-task-type').value = t.task_type || 'daily';
+  document.getElementById('sch-check-mode').value = t.check_mode || 'snapshot';
+  document.getElementById('sch-mode').value = t.mode || 'interval';
+  document.getElementById('sch-iv').value = t.interval_min || 60;
+  document.getElementById('sch-daily').value = t.daily_at || '02:00';
+  document.getElementById('sch-last-run').value = t.last_run || '—';
+  document.getElementById('sch-next-run').value = t.next_run || '—';
+  document.getElementById('sch-last-status').value = t.last_status || '—';
+  document.getElementById('sch-cur-tip').textContent = `当前任务：${t.name}，修改后点击“保存任务”`;
+  toggleSchMode();
+  renderScheduleCategories(t.categories);
+  renderScheduleHosts(t.host_ids);
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+async function saveSchedule() {
+  const name = document.getElementById('sch-name').value.trim();
+  if (!name) { showMsg('sch-msg', false, '请填写任务名称'); return; }
+  const cats = [...document.querySelectorAll('.sch-cat:checked')].map(b => b.value);
+  const hostIds = [...document.querySelectorAll('.sch-host:checked')].map(b => b.value);
+  if (!cats.length) { showMsg('sch-msg', false, '请至少保留 1 个巡检项目'); return; }
+  if (!hostIds.length) { showMsg('sch-msg', false, '请至少保留 1 台执行主机'); return; }
+
+  const payload = {
+    id: document.getElementById('sch-id').value,
+    name,
+    enabled: document.getElementById('sch-enabled').value === '1',
+    task_type: document.getElementById('sch-task-type').value,
+    check_mode: document.getElementById('sch-check-mode').value,
+    mode: document.getElementById('sch-mode').value,
+    interval_min: Math.max(15, parseInt(document.getElementById('sch-iv').value, 10) || 60),
+    daily_at: document.getElementById('sch-daily').value.trim() || '02:00',
+    host_ids: hostIds,
+    categories: cats,
+    next_run: ''
+  };
+  const res = await fetch('/api/schedules', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload) });
+  if (res.ok) {
+    showMsg('sch-msg', true, '任务已保存。停留本页，到设定时间自动执行。');
+    await loadState(true);
+    resetScheduleForm();
+  } else {
+    showMsg('sch-msg', false, '保存失败');
+  }
+}
+
+async function toggleSchedule(id) {
+  const res = await fetch('/api/schedules/action', {
+    method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({ id, action: 'toggle' })
+  });
+  await loadState(true);
+}
+
+async function runScheduleNow(id) {
+  const res = await fetch('/api/schedules/action', {
+    method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({ id, action: 'run_now' })
+  });
+  const d = await res.json();
+  if (!d.ok) { alert(d.error || '触发失败'); return; }
+  await loadState(true);
+  beginPoll();
+}
+
+async function pauseAllSchedules() {
+  if (!confirm('确认暂停全部定时任务？')) return;
+  await fetch('/api/schedules/action', {
+    method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({ action: 'pause_all' })
+  });
+  await loadState(true);
+}
+
+async function deleteSchedule(id) {
+  if (!confirm('确认删除该定时任务？')) return;
+  await fetch('/api/schedules?id=' + encodeURIComponent(id), { method:'DELETE' });
+  await loadState(true);
+}
+
+// ================= 历史报告 =================
+function renderHistory() {
+  const list = STATE.history || [];
+  const typeFilter = document.getElementById('hist-type-filter')?.value || '';
+  const kw = (document.getElementById('hist-keyword')?.value || '').trim().toLowerCase();
+
+  const filtered = list.filter(h => {
+    if (typeFilter && h.task_type !== typeFilter) return false;
+    if (kw && !(`${h.id} ${h.trigger} ${h.task_type}`.toLowerCase().includes(kw))) return false;
+    return true;
+  });
+
+  document.getElementById('history-tbody').innerHTML = filtered.map(h => `<tr>
+    <td><b>${esc(h.id)}</b></td>
+    <td><span class="badge" style="background:${h.task_type==='compliance'?'#e0f2fe':'#f0fdf4'};color:${h.task_type==='compliance'?'#0369a1':'#15803d'}">${h.task_type==='compliance'?'等保三级合规':'日常巡检'}</span></td>
+    <td>${esc(h.time)}</td><td>${esc(h.trigger)}</td><td>${h.total}</td>
+    <td><span style="color:var(--crit)">${h.crit_total}</span> / <span style="color:var(--warn)">${h.warn_total}</span> / <span style="color:var(--ok)">${h.ok_total||0}</span></td>
+    <td><b>${h.avg_score}</b></td>
+    <td>${h.id === STATE.baseline_run_id ? '<span class="badge b-OK">基准</span>' : '-'}</td>
+    <td class="row" style="gap:5px">
+      <button class="btn btn-sm" onclick="viewRun('${esc(h.id)}')">详情</button>
+      <button class="btn btn-green btn-sm" onclick="exportHTML('${esc(h.task_type)}','${esc(h.id)}')">保存HTML</button>
+      <button class="btn btn-gray btn-sm" onclick="exportCSV('${esc(h.id)}')">导出CSV</button>
+      <button class="btn btn-gray btn-sm" onclick="setBaseline('${esc(h.id)}')">设为基线</button>
+      <button class="btn btn-red btn-sm" onclick="deleteRun('${esc(h.id)}')">删除</button>
+    </td>
+  </tr>`).join('') || '<tr><td colspan="9" style="color:var(--muted)">暂无历史报告</td></tr>';
+}
+
+async function viewRun(id) {
+  const res = await fetch('/api/run/detail?id=' + encodeURIComponent(id));
+  const d = await res.json();
+  if (!d.run) return;
+  ACTIVE_DIFF = d.diff;
+  if (d.run.task_type === 'compliance') {
+    ACTIVE_COMP = d.run;
+    renderCompOverview();
+    renderHarden();
+    switchTab('comp-overview');
+  } else {
+    ACTIVE_DAILY = d.run;
+    renderDailyOverview();
+    switchTab('daily-overview');
+  }
+  renderBaseline();
+}
+
+async function setBaseline(id) {
+  await fetch('/api/baseline', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ run_id: id }) });
+  await loadState(true);
+}
+
+async function deleteRun(id) {
+  if (!confirm('确认删除该历史批次？')) return;
+  await fetch('/api/run/delete?id=' + encodeURIComponent(id), { method:'DELETE' });
+  await loadState(false);
+}
+
+// ================= 主机管理（弹窗模式） =================
+function openHostModal() {
+  resetHostForm();
+  document.getElementById('host-modal').classList.add('open');
+  setTimeout(() => document.getElementById('h-name').focus(), 50);
+}
+function closeHostModal() {
+  document.getElementById('host-modal').classList.remove('open');
+}
+function openCSVModal() {
+  document.getElementById('csv-msg').className = 'msg';
+  document.getElementById('csv-modal').classList.add('open');
+}
+function closeCSVModal() {
+  document.getElementById('csv-modal').classList.remove('open');
+}
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') { closeHostModal(); closeCSVModal(); closeDetailModal(); closeTicketModal(); }
+});
+
+function renderHosts() {
+  const hosts = STATE.hosts || [];
+  const grpSel = document.getElementById('host-group-filter');
+  const curGrp = grpSel ? grpSel.value : '';
+  const groups = [...new Set(hosts.map(h => h.group || '默认分组'))].sort();
+  if (grpSel) {
+    grpSel.innerHTML = '<option value="">全部分组</option>' + groups.map(g => `<option value="${esc(g)}">${esc(g)}</option>`).join('');
+    grpSel.value = groups.includes(curGrp) ? curGrp : '';
+  }
+
+  const filtered = curGrp && groups.includes(curGrp) ? hosts.filter(h => (h.group || '默认分组') === curGrp) : hosts;
+  document.getElementById('host-cnt').textContent = filtered.length;
+
+  const jp = document.getElementById('h-jump');
+  const curJp = jp.value;
+  jp.innerHTML = '<option value="">直连（不使用跳板机）</option>' + hosts.map(h => `<option value="${esc(h.id)}">${esc(h.name)} (${esc(h.ip)})</option>`).join('');
+  jp.value = curJp;
+
+  const byId = Object.fromEntries(hosts.map(h => [h.id, h]));
+  const authLbl = { key_file: '私钥文件', key_text: '加密私钥', password: '密码' };
+  document.getElementById('hosts-tbody').innerHTML = filtered.map(h => `<tr>
+    <td><b>${esc(h.name)}</b>${h.note ? `<div style="font-size:12px;color:var(--muted)">${esc(h.note)}</div>` : ''}</td>
+    <td>${esc(h.ip)}:${h.port}</td>
+    <td>${esc(h.group || '—')}</td>
+    <td>${esc(h.user)}</td>
+    <td>${authLbl[h.auth_type] || h.auth_type}${h.key_path ? `<br><code style="font-size:11px">${esc(h.key_path)}</code>` : ''}</td>
+    <td>${h.jump_id && byId[h.jump_id] ? esc(byId[h.jump_id].name) : '直连'}</td>
+    <td style="font-size:12px;color:var(--muted)">${esc(h.last_check || '—')}</td>
+    <td class="row" style="gap:6px">
+      <button class="btn btn-gray btn-sm" onclick="testHost('${esc(h.id)}')">测试</button>
+      <button class="btn btn-gray btn-sm" onclick="editHost('${esc(h.id)}')">编辑</button>
+      <button class="btn btn-red btn-sm" onclick="deleteHost('${esc(h.id)}')">删除</button>
+    </td>
+  </tr>`).join('') || '<tr><td colspan="8" style="color:var(--muted)">暂无主机，点击右上角「添加主机」添加</td></tr>';
+
+  const si = STATE.storage_info;
+  const tip = document.getElementById('host-storage-tip');
+  if (si && tip) {
+    tip.innerHTML = `数据库文件：<code>${esc(si.db_path)}</code>（${esc(si.engine)}）<br>` +
+      `凭据采用 <b>${esc(si.cipher)}</b> 加密落盘；默认非 root 用户 <code>sysadmin</code> 具备无密码 <code>sudo</code>，巡检特权项与在线加固均自动以 <code>sudo -n</code> 执行。`;
+  }
+}
+
+function collectHostForm() {
+  const auth = document.getElementById('h-auth').value;
+  let secret = auth === 'key_file' ? document.getElementById('h-key-path').value.trim()
+             : auth === 'key_text' ? document.getElementById('h-key-text').value
+             : document.getElementById('h-password').value;
+  return {
+    id: document.getElementById('h-id').value,
+    group: document.getElementById('h-group').value.trim() || '默认分组',
+    name: document.getElementById('h-name').value.trim(),
+    ip: document.getElementById('h-ip').value.trim(),
+    port: parseInt(document.getElementById('h-port').value, 10) || 22,
+    user: document.getElementById('h-user').value.trim() || 'sysadmin',
+    auth_type: auth, secret,
+    passphrase: document.getElementById('h-passphrase').value,
+    jump_id: document.getElementById('h-jump').value,
+    note: document.getElementById('h-note').value.trim()
+  };
+}
+
+function resetHostForm() {
+  document.getElementById('form-title').textContent = '添加主机';
+  ['h-id','h-name','h-ip','h-key-path','h-key-text','h-key-upload','h-password','h-passphrase','h-jump','h-note'].forEach(i => document.getElementById(i).value = '');
+  document.getElementById('h-port').value = 22;
+  document.getElementById('h-user').value = 'sysadmin';
+  document.getElementById('h-group').value = '默认分组';
+  document.getElementById('h-auth').value = 'key_file';
+  document.getElementById('host-msg').className = 'msg';
+  toggleAuthFields();
+}
+
+function editHost(id) {
+  const h = (STATE.hosts || []).find(x => x.id === id);
+  if (!h) return;
+  resetHostForm();
+  document.getElementById('form-title').textContent = '编辑主机：' + h.name;
+  document.getElementById('h-id').value = h.id;
+  document.getElementById('h-group').value = h.group;
+  document.getElementById('h-name').value = h.name;
+  document.getElementById('h-ip').value = h.ip;
+  document.getElementById('h-port').value = h.port;
+  document.getElementById('h-user').value = h.user || 'sysadmin';
+  document.getElementById('h-auth').value = h.auth_type;
+  document.getElementById('h-key-path').value = h.key_path || '';
+  document.getElementById('h-jump').value = h.jump_id || '';
+  document.getElementById('h-note').value = h.note || '';
+  toggleAuthFields();
+  document.getElementById('host-modal').classList.add('open');
+}
+
+async function saveHost() {
+  const res = await fetch('/api/hosts', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(collectHostForm()) });
+  const data = await res.json();
+  if (!res.ok || data.error) { showMsg('host-msg', false, data.error || '保存失败'); return; }
+  closeHostModal();
+  showMsg('host-page-msg', true, `已保存主机 ${data.host.name} (${data.host.ip}:${data.host.port})，凭据已 AES-256-GCM 加密写入 SQLite`);
+  RUN_SELECTED.daily = null; RUN_SELECTED.comp = null;
+  await loadState(true);
+}
+
+async function testHost(savedId) {
+  const targetMsg = savedId ? 'host-page-msg' : 'host-msg';
+  showMsg(targetMsg, true, '正在测试 SSH 连接...');
+  const payload = savedId ? { id: savedId } : collectHostForm();
+  const res = await fetch('/api/hosts/test', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload) });
+  const d = await res.json();
+  if (d.ok) showMsg(targetMsg, true, `连接成功 (${d.latency_ms}ms) | ${d.info} | 指纹: ${d.fingerprint}`);
+  else showMsg(targetMsg, false, '连接失败：' + (d.error || '未知错误'));
+}
+
+async function deleteHost(id) {
+  if (!confirm('确认删除该主机？')) return;
+  await fetch('/api/hosts?id=' + encodeURIComponent(id), { method:'DELETE' });
+  await loadState(true);
+}
+
+async function importCSV() {
+  const res = await fetch('/api/hosts/import', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ csv: document.getElementById('csv-input').value }) });
+  const d = await res.json();
+  if (d.ok) {
+    document.getElementById('csv-input').value = '';
+    closeCSVModal();
+    showMsg('host-page-msg', true, `批量导入完成：新增 ${d.added} 台，跳过重复 ${d.skipped} 台`);
+    await loadState(true);
+  } else {
+    showMsg('csv-msg', false, d.error || '导入失败');
+  }
+}
+
+// ================= 设置 =================
+function renderSettings() {
+  const t = STATE.thresholds || {}, p = STATE.profile || {}, sc = STATE.sys_config || {}, si = STATE.storage_info || {};
+  document.getElementById('t-cpu-w').value = t.cpu_warn ?? 75;
+  document.getElementById('t-cpu-c').value = t.cpu_crit ?? 90;
+  document.getElementById('t-mem-w').value = t.mem_warn ?? 80;
+  document.getElementById('t-mem-c').value = t.mem_crit ?? 92;
+  document.getElementById('t-disk-w').value = t.disk_warn ?? 80;
+  document.getElementById('t-disk-c').value = t.disk_crit ?? 90;
+  document.getElementById('t-load-w').value = t.load_warn ?? 1.0;
+  document.getElementById('t-load-c').value = t.load_crit ?? 2.0;
+  document.getElementById('p-title').value = p.title || '';
+  document.getElementById('p-org').value = p.org || '';
+  document.getElementById('p-inspector').value = p.inspector || '';
+  document.getElementById('s-workers').value = sc.workers ?? 12;
+  document.getElementById('s-timeout').value = sc.timeout_sec ?? 12;
+  document.getElementById('s-keep').value = sc.keep_history ?? 50;
+  const trayEl = document.getElementById('s-close-to-tray');
+  if (trayEl) trayEl.checked = sc.close_to_tray !== false;
+  const as = STATE.autostart || {};
+  const asEl = document.getElementById('s-autostart');
+  const asSilentEl = document.getElementById('s-autostart-silent');
+  const asMeta = document.getElementById('autostart-meta');
+  if (asEl && asSilentEl) {
+    asEl.disabled = as.supported === false;
+    asEl.checked = !!as.enabled;
+    asSilentEl.checked = as.silent !== false;
+    toggleAutoStartSilentUI();
+  }
+  if (asMeta) {
+    if (as.supported === false) {
+      asMeta.textContent = '当前非 Windows 平台，注册表开机自启动不可用。';
+    } else if (as.enabled) {
+      let warn = as.path_mismatch ? '<div style="color:var(--warn)">⚠️ 检测到可执行文件位置已变更，重新点击“保存系统参数”即可自动刷新为当前路径。</div>' : '';
+      asMeta.innerHTML = `当前注册表项：<code>${esc(as.reg_path)}</code><br>启动命令：<code>${esc(as.command)}</code>${warn}`;
+    } else {
+      asMeta.innerHTML = `当前状态：未开启（开启后将写入 <code>${esc(as.reg_path || 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run\\shaofeng')}</code>）`;
+    }
+  }
+  const wv2 = STATE.webview2 || {};
+  const wv2Text = wv2.available
+    ? `${esc(wv2.version || '已就绪')}（${esc(wv2.source || wv2.mode || '')}）`
+    : '未检测到（非 Windows 或外部运行）';
+  document.getElementById('storage-meta').innerHTML =
+    `<div><b>WebView2 运行环境：</b>${wv2Text}</div>
+     <div><b>存储引擎：</b>${esc(si.engine)}</div>
+     <div><b>数据库路径：</b><code>${esc(si.db_path)}</code></div>
+     <div><b>敏感凭据加密算法：</b>${esc(si.cipher)}（SSH 私钥、密码与口令均加密落盘）</div>
+     <div><b>加密密钥来源：</b><code>${esc(si.key_source)}</code></div>`;
+}
+
+async function saveReportSettings() {
+  const payload = {
+    thresholds: {
+      cpu_warn: +document.getElementById('t-cpu-w').value || 75,
+      cpu_crit: +document.getElementById('t-cpu-c').value || 90,
+      mem_warn: +document.getElementById('t-mem-w').value || 80,
+      mem_crit: +document.getElementById('t-mem-c').value || 92,
+      disk_warn: +document.getElementById('t-disk-w').value || 80,
+      disk_crit: +document.getElementById('t-disk-c').value || 90,
+      load_warn: +document.getElementById('t-load-w').value || 1.0,
+      load_crit: +document.getElementById('t-load-c').value || 2.0
+    },
+    profile: {
+      title: document.getElementById('p-title').value.trim(),
+      org: document.getElementById('p-org').value.trim(),
+      inspector: document.getElementById('p-inspector').value.trim()
+    }
+  };
+  const res = await fetch('/api/settings', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload) });
+  showMsg('report-cfg-msg', res.ok, res.ok ? '阈值与报告抬头已保存到 SQLite' : '保存失败');
+  if (res.ok) await loadState(true);
+}
+
+function toggleAutoStartSilentUI() {
+  const asEl = document.getElementById('s-autostart');
+  const silentEl = document.getElementById('s-autostart-silent');
+  const wrap = document.getElementById('s-autostart-silent-wrap');
+  if (!asEl || !silentEl || !wrap) return;
+  const disabled = !asEl.checked || asEl.disabled;
+  silentEl.disabled = disabled;
+  wrap.style.opacity = disabled ? '0.55' : '1';
+}
+
+async function saveSysConfig() {
+  const payload = {
+    sys_config: {
+      workers: parseInt(document.getElementById('s-workers').value, 10) || 12,
+      timeout_sec: parseInt(document.getElementById('s-timeout').value, 10) || 12,
+      keep_history: parseInt(document.getElementById('s-keep').value, 10) || 50,
+      close_to_tray: document.getElementById('s-close-to-tray') ? document.getElementById('s-close-to-tray').checked : true
+    }
+  };
+  const res = await fetch('/api/settings', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload) });
+  if (!res.ok) { showMsg('sys-msg', false, '保存系统参数失败'); return; }
+
+  const as = STATE.autostart || {};
+  const asEl = document.getElementById('s-autostart');
+  const asSilentEl = document.getElementById('s-autostart-silent');
+  if (as.supported !== false && asEl && !asEl.disabled) {
+    const asRes = await fetch('/api/autostart', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ enabled: asEl.checked, silent: asSilentEl ? asSilentEl.checked : true })
+    });
+    const asData = await asRes.json();
+    if (!asData.ok) {
+      showMsg('sys-msg', false, '运行参数已保存，但开机自启动设置失败：' + (asData.error || '未知错误'));
+      await loadState(true);
+      return;
+    }
+  }
+  showMsg('sys-msg', true, '系统参数与开机自启动配置已保存');
+  await loadState(true);
+}
+
+async function hideToTray() {
+  try { await fetch('/api/window/hide', { method: 'POST' }); } catch (e) {}
+}
+
+async function shutdownApp() {
+  if (!confirm('确认彻底退出 shaofeng 桌面程序？（退出后后台定时巡检将停止；如需后台驻留可点击“隐藏到托盘”或直接关闭窗口）')) return;
+  try { await fetch('/api/shutdown', { method: 'POST' }); } catch (e) {}
+}
+
+toggleAuthFields();
+loadState(false);
+</script>
+</body>
+</html>
