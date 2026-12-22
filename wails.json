@@ -1,7 +1,7 @@
 {
   "$schema": "https://wails.io/schemas/config.v2.json",
   "name": "shaofeng",
-  "outputfilename": "shaofeng",
+  "outputfilename": "aiOps",
   "frontend:dir": "frontend",
   "frontend:install": "",
   "frontend:build": "",

@@ -11,10 +11,10 @@ set CGO_ENABLED=0
 wails build -clean -platform windows/amd64 -ldflags "-s -w"
 if errorlevel 1 goto :err
 
-echo [3/3] 编译完成！输出文件：build\bin\shaofeng.exe
+echo [3/3] 编译完成！输出文件：build\bin\aiOps.exe
 echo 提示：如需部署到未安装 WebView2 的旧版 Windows 离线机，可将
 echo   MicrosoftEdgeWebView2RuntimeInstallerX64.exe
-echo 放置于 shaofeng.exe 同目录，程序启动时将自动识别并引导安装。
+echo 放置于 aiOps.exe 同目录，程序启动时将自动识别并引导安装。
 pause
 exit /b 0
 

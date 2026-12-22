@@ -50,12 +50,12 @@ set CGO_ENABLED=0
 wails build -clean -platform windows/amd64 -ldflags "-s -w"
 ```
 
-编译产物位于 `build\bin\shaofeng.exe`。
+编译产物位于 `build\bin\aiOps.exe`。
 
 ### 启动参数与环境变量
 
 ```bash
-shaofeng.exe [-db <path>] [-minimized] [-webview2-path <dir>]
+aiOps.exe [-db <path>] [-minimized] [-webview2-path <dir>]
 ```
 
 - `-db`：指定 SQLite 数据库文件路径（默认保存在程序同目录 `shaofeng.db`）。
