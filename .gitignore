@@ -1,0 +1,44 @@
+# Compiled binaries & build outputs
+*.exe
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+build/bin/
+dist/
+
+# Runtime database & sensitive keys (DO NOT COMMIT)
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+*.key
+*.pem
+shaofeng.db*
+shaofeng.key
+
+# Local offline WebView2 runtime & installers
+WebView2Runtime/
+WebView2/
+runtime/
+deps/
+tools/
+MicrosoftEdgeWebView2*.exe
+
+# Exported reports & logs
+*.log
+reports/
+
+# IDE & editor files
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS metadata
+.DS_Store
+Thumbs.db
+desktop.ini

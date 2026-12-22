@@ -479,13 +479,6 @@ func newCrypto(dbPath string) (*Crypto, error) {
 		}
 		return &Crypto{key: key, keySrc: "环境变量 SHAOFENG_KEY"}, nil
 	}
-	if env := strings.TrimSpace(os.Getenv("SUPOOL_KEY")); env != "" {
-		key, err := hex.DecodeString(env)
-		if err != nil || len(key) != 32 {
-			return nil, errors.New("环境变量 SUPOOL_KEY 必须是 64 位 hex 字符串（32 字节）")
-		}
-		return &Crypto{key: key, keySrc: "环境变量 SUPOOL_KEY"}, nil
-	}
 	keyPath := filepath.Join(filepath.Dir(dbPath), "shaofeng.key")
 	if data, err := os.ReadFile(keyPath); err == nil {
 		key, err := hex.DecodeString(strings.TrimSpace(string(data)))
