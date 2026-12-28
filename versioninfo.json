@@ -19,16 +19,16 @@
     "FileSubType": "00"
   },
   "StringFileInfo": {
-    "Comments": "离线 Linux 巡检与等保三级合规桌面工具",
-    "CompanyName": "shaofeng",
-    "FileDescription": "shaofeng 离线 Linux 巡检与等保三级合规工具",
+    "Comments": "数普智能巡检服务 · 离线 Linux 巡检与等保三级合规桌面工具",
+    "CompanyName": "SUPOOL 数普",
+    "FileDescription": "数普智能巡检服务",
     "FileVersion": "1.0.0.0",
-    "InternalName": "shaofeng",
-    "LegalCopyright": "Copyright © 2026 shaofeng",
+    "InternalName": "supool-aiops",
+    "LegalCopyright": "Copyright © 2026 SUPOOL",
     "LegalTrademarks": "",
-    "OriginalFilename": "aiOps.exe",
+    "OriginalFilename": "数普智能巡检服务.exe",
     "PrivateBuild": "",
-    "ProductName": "shaofeng",
+    "ProductName": "数普智能巡检服务",
     "ProductVersion": "1.0.0",
     "SpecialBuild": ""
   },
@@ -39,5 +39,5 @@
     }
   },
   "IconPath": "build/appicon.ico",
-  "ManifestPath": "build/shaofeng.manifest"
+  "ManifestPath": "build/supool.manifest"
 }

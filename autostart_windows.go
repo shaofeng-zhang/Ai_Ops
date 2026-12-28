@@ -14,7 +14,7 @@ import (
 
 const (
 	hkcuRunSubKey  = `Software\Microsoft\Windows\CurrentVersion\Run`
-	hkcuRunValName = "shaofeng"
+	hkcuRunValName = "SupoolAiOps"
 
 	hkeyCurrentUser   = uintptr(0x80000001)
 	keyQueryValue     = 0x0001

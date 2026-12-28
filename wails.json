@@ -1,20 +1,20 @@
 {
   "$schema": "https://wails.io/schemas/config.v2.json",
-  "name": "shaofeng",
-  "outputfilename": "aiOps",
+  "name": "数普智能巡检服务",
+  "outputfilename": "数普智能巡检服务",
   "frontend:dir": "frontend",
   "frontend:install": "",
   "frontend:build": "",
   "frontend:dev:watcher": "",
   "frontend:dev:serverUrl": "",
   "author": {
-    "name": "shaofeng"
+    "name": "SUPOOL"
   },
   "info": {
-    "companyName": "shaofeng",
-    "productName": "shaofeng",
+    "companyName": "SUPOOL 数普",
+    "productName": "数普智能巡检服务",
     "productVersion": "1.0.0",
-    "copyright": "Copyright © 2026 shaofeng",
-    "comments": "离线 Linux 巡检与等保三级合规桌面工具"
+    "copyright": "Copyright © 2026 SUPOOL",
+    "comments": "数普智能巡检服务 · 离线 Linux 巡检与等保三级合规桌面工具"
   }
 }

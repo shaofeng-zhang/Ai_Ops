@@ -203,8 +203,8 @@ func (t *winTray) runLoop() {
 	defer runtime.UnlockOSThread()
 
 	hInst, _, _ := procGetModuleHandleW.Call(0)
-	className := utf16Ptr("ShaofengTrayWindowClass")
-	winTitle := utf16Ptr("shaofeng-tray")
+	className := utf16Ptr("SupoolAiOpsTrayWindowClass")
+	winTitle := utf16Ptr("supool-aiops-tray")
 
 	tbMsg, _, _ := procRegisterWindowMessageW.Call(uintptr(unsafe.Pointer(utf16Ptr("TaskbarCreated"))))
 	t.taskbarMsg = uint32(tbMsg)
@@ -244,7 +244,7 @@ func (t *winTray) runLoop() {
 		UCallbackMessage: wmTrayIcon,
 		HIcon:            t.hIcon,
 	}
-	copyUTF16(t.nid.SzTip[:], "shaofeng · 离线 Linux 巡检与等保三级（后台运行中）")
+	copyUTF16(t.nid.SzTip[:], "数普智能巡检服务 · 离线 Linux 巡检与等保三级（后台运行中）")
 	_, _, _ = procShellNotifyIconW.Call(nimAdd, uintptr(unsafe.Pointer(&t.nid)))
 
 	// 若在消息循环就绪前已触发退出，立即清理
@@ -335,7 +335,7 @@ func (t *winTray) showContextMenu(hwnd uintptr) {
 	}
 	_, _, _ = procAppendMenuW.Call(hMenu, asFlags, menuAutoStart, uintptr(unsafe.Pointer(utf16Ptr("开机自启动（静默托盘）"))))
 	_, _, _ = procAppendMenuW.Call(hMenu, mfSeparator, 0, 0)
-	appendMenuItem(hMenu, menuQuitApp, "退出 shaofeng")
+	appendMenuItem(hMenu, menuQuitApp, "退出数普智能巡检服务")
 
 	// 默认加粗首项「显示主界面」
 	_, _, _ = procSetMenuDefaultItem.Call(hMenu, menuShowWindow, 0)

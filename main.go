@@ -470,18 +470,24 @@ type Crypto struct {
 }
 
 func newCrypto(dbPath string) (*Crypto, error) {
-	if env := strings.TrimSpace(os.Getenv("SHAOFENG_KEY")); env != "" {
-		key, err := hex.DecodeString(env)
-		if err != nil || len(key) != 32 {
-			return nil, errors.New("环境变量 SHAOFENG_KEY 必须是 64 位 hex 字符串（32 字节）")
+	for _, envName := range []string{"SUPOOL_KEY", "SHAOFENG_KEY"} {
+		if env := strings.TrimSpace(os.Getenv(envName)); env != "" {
+			key, err := hex.DecodeString(env)
+			if err != nil || len(key) != 32 {
+				return nil, fmt.Errorf("环境变量 %s 必须是 64 位 hex 字符串（32 字节）", envName)
+			}
+			return &Crypto{key: key, keySrc: "环境变量 " + envName}, nil
 		}
-		return &Crypto{key: key, keySrc: "环境变量 SHAOFENG_KEY"}, nil
 	}
-	keyPath := filepath.Join(filepath.Dir(dbPath), "shaofeng.key")
-	if data, err := os.ReadFile(keyPath); err == nil {
-		key, err := hex.DecodeString(strings.TrimSpace(string(data)))
-		if err == nil && len(key) == 32 {
-			return &Crypto{key: key, keySrc: keyPath}, nil
+	dir := filepath.Dir(dbPath)
+	keyPath := filepath.Join(dir, "supool.key")
+	legacyKeyPath := filepath.Join(dir, "shaofeng.key")
+	for _, p := range []string{keyPath, legacyKeyPath} {
+		if data, err := os.ReadFile(p); err == nil {
+			key, err := hex.DecodeString(strings.TrimSpace(string(data)))
+			if err == nil && len(key) == 32 {
+				return &Crypto{key: key, keySrc: p}, nil
+			}
 		}
 	}
 	key := make([]byte, 32)
@@ -2504,7 +2510,7 @@ pre{background:#f8fafc;border:1px solid #e2e8f0;padding:8px;border-radius:4px;wh
 		}
 	}
 
-	b.WriteString("<div class=\"meta\" style=\"margin-top:24px\">由 shaofeng 离线 Linux 巡检工具生成 · 等保三级合规/日常分离版</div>")
+	b.WriteString("<div class=\"meta\" style=\"margin-top:24px\">由数普智能巡检服务（SUPOOL）生成 · 等保三级合规/日常分离版</div>")
 	b.WriteString("</body></html>")
 	return b.String()
 }
@@ -3001,7 +3007,7 @@ func (srv *Server) handleReportExport(w http.ResponseWriter, r *http.Request) {
 	}
 	htmlStr := buildReportHTML(run, srv.store.GetProfile(), mode)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="shaofeng-report-%s.html"`, run.ID))
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="supool-report-%s.html"`, run.ID))
 	_, _ = w.Write([]byte(htmlStr))
 }
 
@@ -3017,7 +3023,7 @@ func (srv *Server) handleExportCSV(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
-	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="shaofeng-%s.csv"`, run.ID))
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="supool-%s.csv"`, run.ID))
 	_, _ = w.Write([]byte("\ufeff"))
 	writer := csv.NewWriter(w)
 	_ = writer.Write([]string{"主机", "IP", "编号", "分类", "控制域", "检查项", "级别", "详情", "整改建议"})
@@ -3173,7 +3179,7 @@ func (srv *Server) handleDBBackup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "application/octet-stream")
-	w.Header().Set("Content-Disposition", `attachment; filename="shaofeng.db"`)
+	w.Header().Set("Content-Disposition", `attachment; filename="supool.db"`)
 	_, _ = w.Write(data)
 }
 
@@ -3301,7 +3307,7 @@ func (a *WailsApp) beforeClose(ctx context.Context) (prevent bool) {
 		wailsrt.WindowHide(ctx)
 		if a.notifiedTray.CompareAndSwap(false, true) {
 			a.showTrayNotification(
-				"shaofeng 已最小化到系统托盘",
+				"数普智能巡检服务 已最小化到系统托盘",
 				"定时巡检任务仍在后台继续运行。单击托盘图标恢复界面，右键菜单可退出程序。",
 			)
 		}
@@ -3370,7 +3376,7 @@ func (a *WailsApp) toggleAutoStartFromTray() {
 	if nextEnabled {
 		a.showTrayNotification("已开启开机自启动", "下次登录 Windows 时将以 --minimized 静默启动到系统托盘。")
 	} else {
-		a.showTrayNotification("已关闭开机自启动", "已从当前用户启动项（HKCU\\...\\Run）中移除 shaofeng。")
+		a.showTrayNotification("已关闭开机自启动", "已从当前用户启动项（HKCU\\...\\Run）中移除数普智能巡检服务。")
 	}
 }
 
@@ -3498,9 +3504,9 @@ func newAppMux(app *WailsApp) *http.ServeMux {
 		if mode == "" {
 			mode = "daily"
 		}
-		prefix := "shaofeng-daily"
+		prefix := "supool-daily"
 		if mode == "compliance" {
-			prefix = "shaofeng-compliance"
+			prefix = "supool-compliance"
 		}
 		defName := fmt.Sprintf("%s-%s.html", prefix, run.ID)
 		savePath, err := wailsrt.SaveFileDialog(app.ctx, wailsrt.SaveDialogOptions{
@@ -3551,7 +3557,7 @@ func newAppMux(app *WailsApp) *http.ServeMux {
 			defName = strings.ReplaceAll(defName, bad, "_")
 		}
 		if defName == "" {
-			defName = fmt.Sprintf("shaofeng-detail-%s.html", time.Now().Format("20060102-150405"))
+			defName = fmt.Sprintf("supool-detail-%s.html", time.Now().Format("20060102-150405"))
 		}
 		if !strings.HasSuffix(strings.ToLower(defName), ".html") {
 			defName += ".html"
@@ -3599,7 +3605,7 @@ func newAppMux(app *WailsApp) *http.ServeMux {
 		}
 		savePath, err := wailsrt.SaveFileDialog(app.ctx, wailsrt.SaveDialogOptions{
 			Title:           "导出 CSV 明细",
-			DefaultFilename: fmt.Sprintf("shaofeng-%s.csv", run.ID),
+			DefaultFilename: fmt.Sprintf("supool-%s.csv", run.ID),
 			Filters: []wailsrt.FileFilter{
 				{DisplayName: "CSV 文件 (*.csv)", Pattern: "*.csv"},
 			},
@@ -3631,7 +3637,7 @@ func newAppMux(app *WailsApp) *http.ServeMux {
 			writeJSON(w, http.StatusOK, map[string]any{"ok": false, "error": "读取数据库失败: " + err.Error()})
 			return
 		}
-		defName := fmt.Sprintf("shaofeng-backup-%s.db", time.Now().Format("20060102-150405"))
+		defName := fmt.Sprintf("supool-backup-%s.db", time.Now().Format("20060102-150405"))
 		savePath, err := wailsrt.SaveFileDialog(app.ctx, wailsrt.SaveDialogOptions{
 			Title:           "备份本地 SQLite 数据库",
 			DefaultFilename: defName,
@@ -3689,7 +3695,7 @@ func newAppMux(app *WailsApp) *http.ServeMux {
 			app.hideToTray()
 			if app.notifiedTray.CompareAndSwap(false, true) {
 				app.showTrayNotification(
-					"shaofeng 已隐藏到系统托盘",
+					"数普智能巡检服务 已隐藏到系统托盘",
 					"定时巡检任务仍在后台继续运行。单击托盘图标恢复界面，右键菜单可退出程序。",
 				)
 			}
@@ -3714,7 +3720,7 @@ func newAppMux(app *WailsApp) *http.ServeMux {
 }
 
 func main() {
-	dbPathFlag := flag.String("db", "", "SQLite 数据库路径（默认保存在可执行文件同目录 shaofeng.db）")
+	dbPathFlag := flag.String("db", "", "SQLite 数据库路径（默认保存在可执行文件同目录 supool.db）")
 	startMinimized := flag.Bool("minimized", false, "启动时隐藏主窗口并静默驻留系统托盘（供开机自启动使用）")
 	webview2PathFlag := flag.String("webview2-path", "", "可选：指定本地 WebView2 Fixed Version 离线运行库目录")
 	flag.Parse()
@@ -3727,10 +3733,16 @@ func main() {
 
 	dbPath := *dbPathFlag
 	if dbPath == "" {
+		baseDir := "."
 		if exe, err := os.Executable(); err == nil && !strings.Contains(exe, "go-build") {
-			dbPath = filepath.Join(filepath.Dir(exe), "shaofeng.db")
-		} else {
-			dbPath = "shaofeng.db"
+			baseDir = filepath.Dir(exe)
+		}
+		dbPath = filepath.Join(baseDir, "supool.db")
+		if _, err := os.Stat(dbPath); os.IsNotExist(err) {
+			legacyDB := filepath.Join(baseDir, "shaofeng.db")
+			if _, lerr := os.Stat(legacyDB); lerr == nil {
+				dbPath = legacyDB
+			}
 		}
 	}
 
@@ -3756,7 +3768,7 @@ func main() {
 				kind = "等保三级合规检测"
 			}
 			app.showTrayNotification(
-				fmt.Sprintf("shaofeng %s完成（%s）", kind, rec.Trigger),
+				fmt.Sprintf("数普智能巡检服务 %s完成（%s）", kind, rec.Trigger),
 				fmt.Sprintf("在线 %d/%d 台 · 均分 %.1f · 严重 %d / 警告 %d", rec.Online, rec.Total, rec.AvgScore, rec.CritTotal, rec.WarnTotal),
 			)
 		}
@@ -3769,7 +3781,7 @@ func main() {
 	}
 
 	err = wails.Run(&options.App{
-		Title:            "shaofeng · 离线 Linux 巡检与等保三级合规",
+		Title:            "数普智能巡检服务",
 		Width:            1380,
 		Height:           860,
 		MinWidth:         1024,
@@ -3784,7 +3796,7 @@ func main() {
 		OnBeforeClose: app.beforeClose,
 		OnShutdown:    app.shutdown,
 		SingleInstanceLock: &options.SingleInstanceLock{
-			UniqueId: "com.shaofeng.linuxinspect.v2",
+			UniqueId: "com.supool.aiops.v2",
 			OnSecondInstanceLaunch: func(data options.SecondInstanceData) {
 				app.showWindow()
 			},

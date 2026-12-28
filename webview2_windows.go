@@ -366,28 +366,28 @@ func ensureWebView2Ready(customPath string) (WebView2Info, bool) {
 
 		if localInstaller != "" {
 			msg := fmt.Sprintf(
-				"检测到当前 Windows 系统尚未安装 Microsoft Edge WebView2 Runtime，shaofeng 桌面界面无法直接启动。\n\n"+
+				"检测到当前 Windows 系统尚未安装 Microsoft Edge WebView2 Runtime，数普智能巡检服务桌面界面无法直接启动。\n\n"+
 					"已在本地检测到离线安装包：\n%s\n\n"+
-					"• 点击「是(Y)」立即运行该离线安装包（安装完成后将自动启动 shaofeng）；\n"+
+					"• 点击「是(Y)」立即运行该离线安装包（安装完成后将自动启动数普智能巡检服务）；\n"+
 					"• 点击「否(N)」取消并退出程序。",
 				localInstaller,
 			)
-			choice := showWinMessageBox("shaofeng · 缺少运行环境 (WebView2 Runtime)", msg, mbYesNo|mbIconWarning|mbSetForeground|mbTopMost)
+			choice := showWinMessageBox("数普智能巡检服务 · 缺少运行环境 (WebView2 Runtime)", msg, mbYesNo|mbIconWarning|mbSetForeground|mbTopMost)
 			if choice != idYes {
 				return info, false
 			}
 			installerToRun = localInstaller
 		} else {
-			msg := "检测到当前 Windows 系统尚未安装 Microsoft Edge WebView2 Runtime，shaofeng 桌面界面无法直接启动。\n\n" +
+			msg := "检测到当前 Windows 系统尚未安装 Microsoft Edge WebView2 Runtime，数普智能巡检服务桌面界面无法直接启动。\n\n" +
 				"【离线环境部署说明】\n" +
 				"方式一（推荐）：将微软官方 Evergreen 独立离线安装包\n" +
 				"  MicrosoftEdgeWebView2RuntimeInstallerX64.exe\n" +
-				"拷贝至本机（放置于 shaofeng.exe 同目录可自动识别）。\n\n" +
+				"拷贝至本机（放置于 数普智能巡检服务.exe 同目录可自动识别）。\n\n" +
 				"方式二（免安装便携）：将官方 Fixed Version 离线包解压至\n" +
-				"  shaofeng.exe 同目录的 WebView2Runtime 文件夹即可直接运行。\n\n" +
+				"  数普智能巡检服务.exe 同目录的 WebView2Runtime 文件夹即可直接运行。\n\n" +
 				"• 点击「是(Y)」手动浏览选择本机已有的 WebView2 离线安装包并立即安装；\n" +
 				"• 点击「否(N)」退出程序。"
-			choice := showWinMessageBox("shaofeng · 缺少运行环境 (WebView2 Runtime)", msg, mbYesNo|mbIconWarning|mbSetForeground|mbTopMost)
+			choice := showWinMessageBox("数普智能巡检服务 · 缺少运行环境 (WebView2 Runtime)", msg, mbYesNo|mbIconWarning|mbSetForeground|mbTopMost)
 			if choice != idYes {
 				return info, false
 			}
@@ -399,7 +399,7 @@ func ensureWebView2Ready(customPath string) (WebView2Info, bool) {
 
 		if err := runInstallerAndWait(installerToRun); err != nil {
 			retry := showWinMessageBox(
-				"shaofeng · 启动离线安装包失败",
+				"数普智能巡检服务 · 启动离线安装包失败",
 				fmt.Sprintf("无法启动所选离线安装包：\n%s\n\n错误原因：%v\n\n点击「重试」重新选择安装包，或点击「取消」退出。", installerToRun, err),
 				mbRetryCancel|mbIconError|mbSetForeground|mbTopMost,
 			)
@@ -416,7 +416,7 @@ func ensureWebView2Ready(customPath string) (WebView2Info, bool) {
 		}
 
 		retry := showWinMessageBox(
-			"shaofeng · 尚未检测到 WebView2 Runtime",
+			"数普智能巡检服务 · 尚未检测到 WebView2 Runtime",
 			"安装程序已退出，但系统仍未检测到有效的 WebView2 Runtime（可能取消了安装或 UAC 授权）。\n\n点击「重试」重新检测或选择离线安装包，点击「取消」退出程序。",
 			mbRetryCancel|mbIconWarning|mbSetForeground|mbTopMost,
 		)

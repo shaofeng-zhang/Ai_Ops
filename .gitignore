@@ -18,6 +18,8 @@ build/bin/
 *.pem
 shaofeng.db*
 shaofeng.key
+supool.db*
+supool.key
 
 # Local offline WebView2 runtime & installers
 WebView2Runtime/
