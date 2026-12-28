@@ -160,6 +160,7 @@
     <div class="nav-group">等保三级合规</div>
     <button class="nav-btn" data-tab="comp-overview" onclick="switchTab('comp-overview')">合规概览</button>
     <button class="nav-btn" data-tab="comp-run" onclick="switchTab('comp-run')">一键合规检测</button>
+    <button class="nav-btn" data-tab="ai-compliance" onclick="switchTab('ai-compliance')">AI 合规评估与意见</button>
     <button class="nav-btn" data-tab="harden" onclick="switchTab('harden')">安全加固（在线整改）</button>
     <button class="nav-btn" data-tab="tickets" onclick="switchTab('tickets')">整改跟踪</button>
     <button class="nav-btn" data-tab="baseline" onclick="switchTab('baseline')">基线对比</button>
@@ -347,6 +348,7 @@
         </div>
         <div class="row">
           <button class="btn" onclick="switchTab('comp-run')">开始合规检测</button>
+          <button class="btn" style="background:#7c3aed" onclick="quickRunAICompliance()">AI 一键合规评估及修改意见</button>
           <button class="btn btn-green" onclick="exportHTML('compliance')">导出等保三级报告</button>
         </div>
       </div>
@@ -461,6 +463,83 @@
       </div>
     </section>
 
+    <!-- AI 一键合规评估及修改意见 -->
+    <section id="tab-ai-compliance" class="tab">
+      <div class="page-head">
+        <div>
+          <h2>AI 一键合规评估及修改意见</h2>
+          <div class="page-sub">结合等保三级（GB/T 22239-2019）检测结果，一键生成风险优先级排序、合规差距分析、分步修改意见与参考加固命令（支持本地/在线大模型及内置离线专家引擎）</div>
+        </div>
+        <div class="row">
+          <button id="btn-ai-comp-run" class="btn" style="background:#7c3aed" onclick="runAICompliance()">AI 一键合规评估及修改意见</button>
+          <button class="btn btn-gray" onclick="copyAIMarkdown()">复制 Markdown</button>
+          <button class="btn btn-green" onclick="downloadAIMarkdown()">导出意见报告 (.md)</button>
+        </div>
+      </div>
+      <div class="card">
+        <div class="row" style="justify-content:space-between;align-items:flex-end">
+          <div class="grid-3" style="flex:1">
+            <div>
+              <label>目标主机范围</label>
+              <select id="ai-comp-host"><option value="">全部受检主机</option></select>
+            </div>
+            <div>
+              <label>控制域范围</label>
+              <select id="ai-comp-domain">
+                <option value="">全部控制域</option>
+                <option value="身份鉴别">身份鉴别</option>
+                <option value="访问控制">访问控制</option>
+                <option value="安全审计">安全审计</option>
+                <option value="入侵防范">入侵防范</option>
+                <option value="集中管控">集中管控</option>
+              </select>
+            </div>
+            <div>
+              <label>分析引擎模式</label>
+              <select id="ai-comp-mode">
+                <option value="auto">自动（已配置大模型优先，否则离线专家引擎）</option>
+                <option value="llm">强制使用已配置 AI 大模型</option>
+                <option value="offline">仅使用内置离线等保三级专家引擎</option>
+              </select>
+            </div>
+          </div>
+          <div style="margin-left:12px">
+            <button class="btn btn-gray" onclick="switchTab('system')">配置 AI 大模型</button>
+          </div>
+        </div>
+        <div id="ai-comp-status" style="margin-top:10px;font-size:12.5px;color:var(--muted)"></div>
+        <div id="ai-comp-msg" class="msg"></div>
+      </div>
+
+      <div id="ai-comp-result-wrap" style="display:none">
+        <div class="card">
+          <div class="row" style="justify-content:space-between;margin-bottom:8px">
+            <div class="card-title" style="margin:0">AI 合规评估结论 <span id="ai-res-meta" style="font-size:12px;font-weight:400;color:var(--muted)"></span></div>
+            <span id="ai-res-risk" class="badge"></span>
+          </div>
+          <div id="ai-res-summary" style="font-size:13.5px;line-height:1.8;background:#f8fafc;border:1px solid var(--border);border-radius:6px;padding:12px 14px"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">逐项整改优先级与修改意见 <span id="ai-res-items-cnt" style="font-size:12px;font-weight:400;color:var(--muted)"></span></div>
+          <div id="ai-res-items"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">完整评估报告原文（Markdown）</div>
+          <pre id="ai-res-markdown" style="white-space:pre-wrap;word-break:break-word;background:#0f172a;color:#e2e8f0;padding:14px 16px;border-radius:6px;font-size:12.5px;line-height:1.7;max-height:460px;overflow:auto;margin:0"></pre>
+        </div>
+      </div>
+
+      <div class="card" style="overflow-x:auto">
+        <div class="card-title">历史 AI 合规评估记录</div>
+        <table>
+          <thead><tr><th>评估时间</th><th>范围</th><th>引擎 / 模型</th><th>风险等级</th><th>评估摘要</th><th>耗时</th><th>操作</th></tr></thead>
+          <tbody id="ai-reviews-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+
     <!-- 安全加固 -->
     <section id="tab-harden" class="tab">
       <div class="page-head">
@@ -470,6 +549,7 @@
         </div>
         <div class="row">
           <select id="harden-host-sel" style="width:240px" onchange="renderHarden()"></select>
+          <button class="btn" style="background:#7c3aed" onclick="quickRunAICompliance(document.getElementById('harden-host-sel').value)">AI 生成修改意见</button>
           <button class="btn btn-green" onclick="exportHTML('compliance')">导出合规加固报告</button>
         </div>
       </div>
@@ -806,6 +886,40 @@
         <div style="margin-top:14px"><button class="btn" onclick="saveSysConfig()">保存系统参数</button></div>
         <div id="sys-msg" class="msg"></div>
       </div>
+
+      <div class="card">
+        <div class="card-title">AI 大模型接口配置（兼容 OpenAI / Ollama / vLLM / DeepSeek）</div>
+        <div style="font-size:12.5px;color:var(--muted);margin-bottom:10px">
+          用于「AI 一键合规评估及修改意见」。内网离线环境可指向本地部署的 Ollama/vLLM（如 <code>http://127.0.0.1:11434/v1</code>）；未启用时自动使用内置离线等保三级专家引擎。API Key 采用 AES-256-GCM 加密落盘。
+        </div>
+        <div style="margin-bottom:10px">
+          <label class="chk-box" style="max-width:460px;font-weight:600">
+            <input id="ai-enabled" type="checkbox">
+            <span>启用外部/内网 AI 大模型进行合规评估与修改建议生成</span>
+          </label>
+        </div>
+        <div class="grid-3">
+          <div><label>API Base URL</label><input id="ai-base-url" placeholder="http://127.0.0.1:11434/v1"></div>
+          <div><label>模型名称（Model）</label><input id="ai-model" placeholder="qwen2.5:7b / deepseek-chat / gpt-4o-mini"></div>
+          <div><label>请求超时（秒）</label><input id="ai-timeout" type="number" min="10" max="300" value="90"></div>
+        </div>
+        <div class="grid-2" style="margin-top:10px">
+          <div>
+            <label>API Key <span id="ai-key-status" style="font-weight:400;color:var(--muted)"></span></label>
+            <input id="ai-api-key" type="password" placeholder="留空表示保持已保存密钥不变（本地 Ollama 可不填）">
+          </div>
+          <div>
+            <label>自定义补充提示词（可选）</label>
+            <input id="ai-extra-prompt" placeholder="例如：优先兼容 CentOS 7 / Ubuntu 22.04，输出需含停服评估">
+          </div>
+        </div>
+        <div class="row" style="margin-top:14px">
+          <button class="btn" onclick="saveAIConfig()">保存 AI 配置</button>
+          <button class="btn btn-gray" onclick="testAIConnection()">测试 AI 连通性</button>
+          <button class="btn btn-red btn-sm" onclick="clearAIApiKey()">清除已存 API Key</button>
+        </div>
+        <div id="ai-cfg-msg" class="msg"></div>
+      </div>
     </section>
     <!-- 通用详情弹窗（巡检覆盖率/在线率/风险/主机机架/单机详情/合规受检主机/控制域明细，均支持单独导出 HTML 与打印） -->
     <div id="detail-modal" class="modal-mask" onclick="if(event.target===this) closeDetailModal()">
@@ -888,7 +1002,7 @@ const HARDEN_IMPACT = {
   S06: "SSH 空闲会话超时自动断开，可能影响长时间交互式操作（如手动执行长任务），建议阈值不低于 300 秒。",
   S07: "口令最大有效期收紧为 90 天，可能导致长期未改密的账号过期，需配合 chage 调整已有账号。",
   S08: "启用主机防火墙（firewalld/ufw）默认可能阻断未放行业务端口，务必先放行关键业务端口，否则可能造成业务不可访问。",
-  S09: "启用 auditd/rsyslog 会增加磁盘 I/O 与日志量，请确认 /var/log 空间充足。",
+  S09: "启用 auditd/systemd-journald 会增加磁盘 I/O 与日志量，请确认 /var/log 空间充足。",
   S11: "停用 telnet/rsh/tftp 等高危服务，若有依赖这些协议的遗留业务/设备将中断连接。"
 };
 
@@ -949,6 +1063,7 @@ async function loadState(keepActive) {
   renderHosts();
   renderCoverage();
   renderHarden();
+  renderAICompliance();
   renderTickets();
   renderBaseline();
   renderSchedules();
@@ -2593,8 +2708,21 @@ function renderSettings() {
     `<div><b>WebView2 运行环境：</b>${wv2Text}</div>
      <div><b>存储引擎：</b>${esc(si.engine)}</div>
      <div><b>数据库路径：</b><code>${esc(si.db_path)}</code></div>
-     <div><b>敏感凭据加密算法：</b>${esc(si.cipher)}（SSH 私钥、密码与口令均加密落盘）</div>
+     <div><b>敏感凭据加密算法：</b>${esc(si.cipher)}（SSH 私钥、密码、口令与 AI API Key 均加密落盘）</div>
      <div><b>加密密钥来源：</b><code>${esc(si.key_source)}</code></div>`;
+
+  const ai = STATE.ai_config || {};
+  const aiEn = document.getElementById('ai-enabled');
+  if (aiEn) {
+    aiEn.checked = !!ai.enabled;
+    document.getElementById('ai-base-url').value = ai.base_url || 'http://127.0.0.1:11434/v1';
+    document.getElementById('ai-model').value = ai.model || 'qwen2.5:7b';
+    document.getElementById('ai-timeout').value = ai.timeout_sec ?? 90;
+    document.getElementById('ai-extra-prompt').value = ai.extra_prompt || '';
+    document.getElementById('ai-api-key').value = '';
+    const ks = document.getElementById('ai-key-status');
+    if (ks) ks.textContent = ai.has_api_key ? `（已保存：${ai.api_key_masked || '****'}）` : '（未设置）';
+  }
 }
 
 async function saveReportSettings() {
@@ -2659,6 +2787,216 @@ async function saveSysConfig() {
   }
   showMsg('sys-msg', true, '系统参数与开机自启动配置已保存');
   await loadState(true);
+}
+
+// ================= AI 一键合规评估及修改意见 =================
+let ACTIVE_AI_REVIEW = null;
+
+function renderAICompliance() {
+  const sel = document.getElementById('ai-comp-host');
+  if (!sel) return;
+  const prev = sel.value;
+  const run = ACTIVE_COMP || STATE.latest_compliance;
+  let opts = '<option value="">全部受检主机</option>';
+  if (run && Array.isArray(run.results)) {
+    run.results.forEach(hr => {
+      opts += `<option value="${esc(hr.key)}">${esc(hr.name)} (${esc(hr.ip)})</option>`;
+    });
+  }
+  sel.innerHTML = opts;
+  if (prev) sel.value = prev;
+
+  const ai = STATE.ai_config || {};
+  const st = document.getElementById('ai-comp-status');
+  if (st) {
+    st.innerHTML = ai.enabled
+      ? `当前已启用 AI 大模型：<code>${esc(ai.model || '-')}</code> @ <code>${esc(ai.base_url || '-')}</code>（若调用异常可自动降级离线专家引擎）`
+      : `当前未启用外部大模型，将默认使用 <b>内置离线等保三级专家引擎</b>（零联网依赖）；也可前往「系统设置」配置 Ollama / vLLM / DeepSeek / OpenAI 接口。`;
+  }
+
+  const list = STATE.ai_reviews || [];
+  if (!ACTIVE_AI_REVIEW && list.length > 0) ACTIVE_AI_REVIEW = list[0];
+  renderActiveAIReview(ACTIVE_AI_REVIEW);
+
+  const tb = document.getElementById('ai-reviews-tbody');
+  if (tb) {
+    if (!list.length) {
+      tb.innerHTML = '<tr><td colspan="7" style="text-align:center;color:var(--muted)">暂无 AI 合规评估记录，点击上方「AI 一键合规评估及修改意见」生成</td></tr>';
+    } else {
+      tb.innerHTML = list.map(r => {
+        const badgeCls = r.risk_level === 'HIGH' ? 'b-CRIT' : (r.risk_level === 'MEDIUM' || r.risk_level === 'LOW' ? 'b-WARN' : 'b-OK');
+        return `<tr>
+          <td>${esc(r.created_at)}</td>
+          <td>${esc(r.scope)}</td>
+          <td><code>${esc(r.model)}</code></td>
+          <td><span class="badge ${badgeCls}">${esc(r.risk_level)}</span></td>
+          <td style="max-width:340px">${esc(r.summary)}</td>
+          <td>${r.duration_ms || 0} ms</td>
+          <td style="white-space:nowrap">
+            <button class="btn btn-sm" onclick="selectAIReview('${esc(r.id)}')">查看</button>
+            <button class="btn btn-sm btn-red" onclick="deleteAIReview('${esc(r.id)}')">删除</button>
+          </td>
+        </tr>`;
+      }).join('');
+    }
+  }
+}
+
+function renderActiveAIReview(rec) {
+  const wrap = document.getElementById('ai-comp-result-wrap');
+  if (!wrap) return;
+  if (!rec) { wrap.style.display = 'none'; return; }
+  wrap.style.display = 'block';
+  document.getElementById('ai-res-meta').textContent = ` · ${rec.created_at || ''} · ${rec.model || ''} · ${rec.scope || ''} · 耗时 ${rec.duration_ms || 0}ms`;
+  const rk = document.getElementById('ai-res-risk');
+  rk.textContent = '综合风险：' + (rec.risk_level || 'PASS');
+  rk.className = 'badge ' + (rec.risk_level === 'HIGH' ? 'b-CRIT' : (rec.risk_level === 'MEDIUM' || rec.risk_level === 'LOW' ? 'b-WARN' : 'b-OK'));
+  document.getElementById('ai-res-summary').textContent = rec.summary || '';
+  const items = rec.items || [];
+  document.getElementById('ai-res-items-cnt').textContent = `（共 ${items.length} 条整改建议）`;
+  const box = document.getElementById('ai-res-items');
+  if (!items.length) {
+    box.innerHTML = '<div style="color:var(--ok);font-size:13px">当前范围内未发现不合规项，无需整改。</div>';
+  } else {
+    box.innerHTML = items.map((it, idx) => {
+      const bCls = it.level === 'CRIT' ? 'b-CRIT' : 'b-WARN';
+      return `<div class="host-card" style="border-left:4px solid ${it.level === 'CRIT' ? 'var(--crit)' : 'var(--warn)'}">
+        <div class="row" style="justify-content:space-between;margin-bottom:6px">
+          <div>
+            <span class="badge ${bCls}">${esc(it.priority || it.level)}</span>
+            <b style="margin-left:6px">${idx + 1}. [${esc(it.check_id)}] ${esc(it.title)}</b>
+            <span style="color:var(--muted);font-size:12px;margin-left:8px">${esc(it.host)} · ${esc(it.domain)}</span>
+          </div>
+          <span class="badge ${bCls}">${esc(it.level)}</span>
+        </div>
+        <div style="font-size:12.5px;line-height:1.75">
+          <div><b>当前核查结果：</b><code>${esc(it.current_detail)}</code></div>
+          <div><b>风险分析：</b>${esc(it.risk_analysis)}</div>
+          <div><b>修改意见：</b>${esc(it.fix_steps)}</div>
+          ${it.fix_command ? `<div><b>参考加固命令：</b><code>${esc(it.fix_command)}</code></div>` : ''}
+          ${it.rollback_hint ? `<div style="color:var(--muted)"><b>回滚提示：</b>${esc(it.rollback_hint)}</div>` : ''}
+        </div>
+      </div>`;
+    }).join('');
+  }
+  document.getElementById('ai-res-markdown').textContent = rec.markdown || '';
+}
+
+function selectAIReview(id) {
+  const found = (STATE.ai_reviews || []).find(r => r.id === id);
+  if (found) {
+    ACTIVE_AI_REVIEW = found;
+    renderActiveAIReview(found);
+  }
+}
+
+async function quickRunAICompliance(hostKey) {
+  switchTab('ai-compliance');
+  const sel = document.getElementById('ai-comp-host');
+  if (sel && hostKey) sel.value = hostKey;
+  await runAICompliance();
+}
+
+async function runAICompliance() {
+  const btn = document.getElementById('btn-ai-comp-run');
+  if (btn) { btn.disabled = true; btn.textContent = 'AI 评估生成中...'; }
+  showMsg('ai-comp-msg', true, '正在基于最新合规检测结果生成 AI 评估与修改意见，请稍候...');
+  try {
+    const payload = {
+      run_id: (ACTIVE_COMP && ACTIVE_COMP.id) || '',
+      host_key: document.getElementById('ai-comp-host') ? document.getElementById('ai-comp-host').value : '',
+      domain: document.getElementById('ai-comp-domain') ? document.getElementById('ai-comp-domain').value : '',
+      mode: document.getElementById('ai-comp-mode') ? document.getElementById('ai-comp-mode').value : 'auto'
+    };
+    const res = await fetch('/api/ai/compliance', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload) });
+    const d = await res.json();
+    if (!d.ok) {
+      showMsg('ai-comp-msg', false, d.error || 'AI 合规评估失败');
+    } else {
+      ACTIVE_AI_REVIEW = d.review;
+      renderActiveAIReview(d.review);
+      showMsg('ai-comp-msg', true, `AI 合规评估完成（引擎：${d.review.model}，耗时 ${d.review.duration_ms} ms）`);
+      await loadState(true);
+    }
+  } catch (e) {
+    showMsg('ai-comp-msg', false, '请求失败：' + e.message);
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = 'AI 一键合规评估及修改意见'; }
+  }
+}
+
+async function deleteAIReview(id) {
+  if (!confirm('确认删除该条 AI 评估记录？')) return;
+  await fetch('/api/ai/reviews?id=' + encodeURIComponent(id), { method:'DELETE' });
+  if (ACTIVE_AI_REVIEW && ACTIVE_AI_REVIEW.id === id) ACTIVE_AI_REVIEW = null;
+  await loadState(true);
+}
+
+function copyAIMarkdown() {
+  if (!ACTIVE_AI_REVIEW || !ACTIVE_AI_REVIEW.markdown) { showMsg('ai-comp-msg', false, '尚无评估内容可复制'); return; }
+  navigator.clipboard.writeText(ACTIVE_AI_REVIEW.markdown).then(
+    () => showMsg('ai-comp-msg', true, '已复制 Markdown 评估报告到剪贴板'),
+    () => showMsg('ai-comp-msg', false, '复制失败，请手动选中下方文本框复制')
+  );
+}
+
+function downloadAIMarkdown() {
+  if (!ACTIVE_AI_REVIEW || !ACTIVE_AI_REVIEW.markdown) { showMsg('ai-comp-msg', false, '尚无评估内容可导出'); return; }
+  const blob = new Blob([ACTIVE_AI_REVIEW.markdown], { type: 'text/markdown;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `ai-compliance-review-${(ACTIVE_AI_REVIEW.created_at || 'report').replace(/[: ]/g, '-')}.md`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+async function saveAIConfig() {
+  const payload = {
+    enabled: document.getElementById('ai-enabled').checked,
+    base_url: document.getElementById('ai-base-url').value.trim(),
+    model: document.getElementById('ai-model').value.trim(),
+    api_key: document.getElementById('ai-api-key').value.trim(),
+    timeout_sec: parseInt(document.getElementById('ai-timeout').value, 10) || 90,
+    extra_prompt: document.getElementById('ai-extra-prompt').value.trim()
+  };
+  const res = await fetch('/api/ai/config', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload) });
+  const d = await res.json();
+  showMsg('ai-cfg-msg', !!d.ok, d.ok ? 'AI 大模型配置已加密保存' : (d.error || '保存失败'));
+  if (d.ok) await loadState(true);
+}
+
+async function clearAIApiKey() {
+  if (!confirm('确认清除已保存的 AI API Key？')) return;
+  const payload = {
+    enabled: document.getElementById('ai-enabled').checked,
+    base_url: document.getElementById('ai-base-url').value.trim(),
+    model: document.getElementById('ai-model').value.trim(),
+    clear_api_key: true,
+    timeout_sec: parseInt(document.getElementById('ai-timeout').value, 10) || 90,
+    extra_prompt: document.getElementById('ai-extra-prompt').value.trim()
+  };
+  const res = await fetch('/api/ai/config', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload) });
+  const d = await res.json();
+  showMsg('ai-cfg-msg', !!d.ok, d.ok ? '已清除 AI API Key' : (d.error || '操作失败'));
+  if (d.ok) await loadState(true);
+}
+
+async function testAIConnection() {
+  showMsg('ai-cfg-msg', true, '正在测试 AI 接口连通性...');
+  const payload = {
+    base_url: document.getElementById('ai-base-url').value.trim(),
+    model: document.getElementById('ai-model').value.trim(),
+    api_key: document.getElementById('ai-api-key').value.trim(),
+    timeout_sec: parseInt(document.getElementById('ai-timeout').value, 10) || 30
+  };
+  try {
+    const res = await fetch('/api/ai/test', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload) });
+    const d = await res.json();
+    showMsg('ai-cfg-msg', !!d.ok, d.ok ? `连接成功（耗时 ${d.duration_ms}ms，返回：${d.reply}）` : ('连接失败：' + (d.error || '未知错误')));
+  } catch (e) {
+    showMsg('ai-cfg-msg', false, '测试请求失败：' + e.message);
+  }
 }
 
 async function hideToTray() {

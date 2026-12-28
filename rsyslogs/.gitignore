@@ -1,0 +1,18 @@
+# Compiled binaries & build outputs
+*.exe
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+*.syso
+build/bin/
+build/windows/
+
+# Runtime database, keys & archived logs (DO NOT COMMIT)
+*.db
+*.db-wal
+*.db-shm
+*.key
+logs/
+*.log

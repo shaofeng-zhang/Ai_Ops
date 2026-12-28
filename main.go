@@ -225,11 +225,9 @@ echo "selinux=$(getenforce 2>/dev/null)"
 echo "apparmor=$($SUDO aa-status --enabled 2>/dev/null && echo enabled || echo disabled)"
 echo "auditd=$(systemctl is-active auditd 2>/dev/null)"
 echo "audit_rules=$($SUDO auditctl -l 2>/dev/null | wc -l)"
-echo "rsyslog=$(systemctl is-active rsyslog 2>/dev/null)"
 echo "journald=$(systemctl is-active systemd-journald 2>/dev/null)"
 echo "chronyd=$(systemctl is-active chronyd 2>/dev/null)"
 echo "ntpd=$(systemctl is-active ntpd 2>/dev/null)"
-echo "rsyslog_remote=$(grep -Eh '^[[:space:]]*(\*\.\*|@@?)' /etc/rsyslog.conf /etc/rsyslog.d/*.conf 2>/dev/null | head -n 3 | tr '\n' ';')"
 
 echo "===DANGER_SVC==="
 systemctl list-unit-files --no-legend --no-pager 2>/dev/null \
@@ -634,6 +632,21 @@ func (s *SQLStore) initSchema() error {
 			reviewer TEXT,
 			note TEXT,
 			updated_at TEXT
+		)`,
+		`CREATE TABLE IF NOT EXISTS ai_reviews (
+			id TEXT PRIMARY KEY,
+			created_at TEXT,
+			run_id TEXT,
+			scope TEXT,
+			host_filter TEXT,
+			domain_filter TEXT,
+			mode TEXT,
+			model TEXT,
+			risk_level TEXT,
+			summary TEXT,
+			items_json TEXT,
+			markdown TEXT,
+			duration_ms INTEGER DEFAULT 0
 		)`,
 	}
 	for _, st := range stmts {
@@ -1631,11 +1644,11 @@ func evaluateHost(h Host, raw string, th Thresholds, latencyMS int64, fp string,
 
 		if want("audit") {
 			auditOK := svcKV["auditd"] == "active"
-			logOK := svcKV["rsyslog"] == "active" || svcKV["journald"] == "active"
+			logOK := svcKV["journald"] == "active"
 			if !auditOK || !logOK {
-				addCheck("S09", "安全审计", "安全审计", "日志与审计服务", "WARN", fmt.Sprintf("auditd=%s, rsyslog=%s, journald=%s", svcKV["auditd"], svcKV["rsyslog"], svcKV["journald"]), "systemctl enable --now auditd rsyslog")
+				addCheck("S09", "安全审计", "安全审计", "审计与系统日志服务", "WARN", fmt.Sprintf("auditd=%s, journald=%s", svcKV["auditd"], svcKV["journald"]), "systemctl enable --now auditd systemd-journald")
 			} else {
-				addCheck("S09", "安全审计", "安全审计", "日志与审计服务", "OK", "auditd=active, 日志服务正常", "")
+				addCheck("S09", "安全审计", "安全审计", "审计与系统日志服务", "OK", "auditd=active, systemd-journald=active", "")
 			}
 			rules := parseInt(svcKV["audit_rules"], 0)
 			if rules == 0 {
@@ -1719,15 +1732,7 @@ func evaluateHost(h Host, raw string, th Thresholds, latencyMS int64, fp string,
 		}
 
 		if want("mgmt") {
-			// 等保三级集中管控要求
-			rsyslogRemote := strings.TrimSpace(svcKV["rsyslog_remote"])
-			if rsyslogRemote == "" || rsyslogRemote == ";" {
-				addCheck("S14", "集中管控", "集中管控", "日志集中外发/审计汇聚", "WARN", "未检测到 rsyslog 远程转发配置", "等保三级要求集中管控：配置 rsyslog 转发至日志审计平台/SOC（*.* @@logserver:514）")
-			} else {
-				addCheck("S14", "集中管控", "集中管控", "日志集中外发/审计汇聚", "OK", "已配置远程日志转发: "+rsyslogRemote, "")
-			}
-
-			// 时间同步
+			// 等保三级集中管控要求：时间同步（rsyslog 远端采集与 514 集中日志汇聚已独立至 rsyslogs 智能日志服务软件）
 			ntpOK := svcKV["chronyd"] == "active" || svcKV["ntpd"] == "active" || cfgKV["ntp_sync"] == "yes"
 			if !ntpOK {
 				addCheck("S15", "集中管控", "集中管控", "统一时钟同步", "WARN", fmt.Sprintf("chronyd=%s, ntpd=%s, synced=%s", svcKV["chronyd"], svcKV["ntpd"], cfgKV["ntp_sync"]), "systemctl enable --now chronyd")
@@ -1982,10 +1987,10 @@ var hardenFixes = map[string]HardenFix{
 		},
 	},
 	"S09": {
-		Title:  "启用审计与日志服务",
-		Impact: "启用 auditd/rsyslog 会增加磁盘 I/O 和日志量，请确保 /var/log 空间充足。",
+		Title:  "启用审计与系统日志服务",
+		Impact: "启用 auditd/systemd-journald 会增加磁盘 I/O 和日志量，请确保 /var/log 空间充足。",
 		Build: func(string) string {
-			return `systemctl enable --now auditd rsyslog 2>/dev/null; echo DONE`
+			return `systemctl enable --now auditd systemd-journald 2>/dev/null; echo DONE`
 		},
 	},
 	"S11": {
@@ -2623,6 +2628,7 @@ func (srv *Server) handleState(w http.ResponseWriter, r *http.Request) {
 
 	schedules, _ := srv.store.ListSchedules()
 	tickets, _ := srv.store.ListTickets()
+	aiReviews, _ := srv.store.ListAIReviews(20)
 
 	srv.runner.mu.Lock()
 	runStatus := map[string]any{
@@ -2638,6 +2644,8 @@ func (srv *Server) handleState(w http.ResponseWriter, r *http.Request) {
 		"thresholds":        srv.store.GetThresholds(),
 		"profile":           srv.store.GetProfile(),
 		"sys_config":        srv.store.GetSysConfig(srv.defWorkers, srv.defTimeout),
+		"ai_config":         srv.store.GetSafeAIConfig(),
+		"ai_reviews":        aiReviews,
 		"autostart":         getAutoStartStatus(),
 		"webview2":          srv.webview2Info,
 		"baseline_run_id":   baseID,
@@ -3410,6 +3418,10 @@ func newAppMux(app *WailsApp) *http.ServeMux {
 	mux.HandleFunc("/api/settings", srv.handleSettings)
 	mux.HandleFunc("/api/db/backup", srv.handleDBBackup)
 	mux.HandleFunc("/api/harden/apply", srv.handleHardenApply)
+	mux.HandleFunc("/api/ai/config", srv.handleAIConfig)
+	mux.HandleFunc("/api/ai/test", srv.handleAITest)
+	mux.HandleFunc("/api/ai/compliance", srv.handleAICompliance)
+	mux.HandleFunc("/api/ai/reviews", srv.handleAIReviews)
 
 	// 原生对话框：选择本机 SSH 私钥文件
 	mux.HandleFunc("/api/dialog/open-key", func(w http.ResponseWriter, r *http.Request) {

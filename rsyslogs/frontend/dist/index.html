@@ -1,0 +1,1147 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>aiLogs · 智能日志服务软件（514 Rsyslog / 远端采集 / AI 日志分析）</title>
+<style>
+  :root {
+    --bg:#f2f6fb; --card:#fff; --text:#0f172a; --muted:#64748b; --border:#dbe4ee;
+    --primary:#1b6ca8; --primary-h:#145582; --side:#153e5c; --side-act:#1b6ca8;
+    --ok:#15803d; --ok-bg:#dcfce7; --warn:#b45309; --warn-bg:#fef3c7; --crit:#b91c1c; --crit-bg:#fee2e2;
+    --ai:#7c3aed; --ai-h:#6d28d9;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",sans-serif;background:var(--bg);color:var(--text);font-size:14px}
+  .layout{display:flex;min-height:100vh}
+  aside{width:228px;background:var(--side);color:#e2e8f0;padding:16px 10px;flex-shrink:0}
+  .brand{display:flex;align-items:center;gap:10px;font-size:19px;font-weight:700;padding:4px 12px 14px;border-bottom:1px solid rgba(255,255,255,.15);margin-bottom:10px;color:#fff}
+  .brand img{width:36px;height:36px;border-radius:8px;object-fit:cover;border:1.5px solid rgba(255,255,255,.4)}
+  .brand small{display:block;font-size:11px;font-weight:400;color:#bae6fd;margin-top:2px}
+  .nav-group{font-size:11px;font-weight:700;color:#93c5fd;padding:12px 12px 5px;letter-spacing:.5px}
+  .nav-btn{display:block;width:100%;text-align:left;background:transparent;border:0;color:#e2e8f0;padding:8px 14px;border-radius:6px;cursor:pointer;font-size:13.5px;margin-bottom:2px}
+  .nav-btn:hover{background:rgba(255,255,255,.12);color:#fff}
+  .nav-btn.active{background:var(--side-act);color:#fff;font-weight:600}
+  main{flex:1;padding:20px 26px;overflow-x:auto;max-width:100%}
+  .tab{display:none}.tab.active{display:block}
+  .page-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:14px;border-bottom:1px solid var(--border);padding-bottom:10px;flex-wrap:wrap}
+  .page-head h2{margin:0;font-size:19px}
+  .page-sub{font-size:12px;color:var(--muted);margin-top:3px}
+  .card{background:var(--card);border:1px solid var(--border);border-radius:6px;padding:16px 18px;margin-bottom:14px}
+  .card-title{font-weight:700;font-size:14px;display:flex;align-items:center;gap:8px;margin-bottom:10px}
+  .card-title::before{content:"";width:3px;height:14px;background:var(--primary);border-radius:2px}
+  .kpi-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin-bottom:14px}
+  .kpi{background:#fff;border:1px solid var(--border);border-radius:6px;padding:14px 16px}
+  .kpi.hero{background:linear-gradient(135deg,#195d8c,#237db9);color:#fff;border:0}
+  .kpi .lbl{color:var(--muted);font-size:12px}.kpi.hero .lbl{color:#d8eefc}
+  .kpi .val{font-size:23px;font-weight:700;margin-top:4px}
+  .kpi .sub{font-size:12px;color:var(--muted);margin-top:4px}.kpi.hero .sub{color:#cfe6f8}
+  .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  .grid-2{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:14px}
+  .grid-3{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+  label{display:block;font-size:12px;color:#334155;margin-bottom:4px;font-weight:600}
+  input,select,textarea{width:100%;padding:7px 10px;border:1px solid var(--border);border-radius:5px;font-size:13px;background:#fff;font-family:inherit}
+  input[type=checkbox]{width:auto;margin-right:6px}
+  textarea{font-family:Consolas,monospace;resize:vertical}
+  .btn{background:var(--primary);color:#fff;border:0;border-radius:5px;padding:8px 14px;cursor:pointer;font-size:13px;font-weight:500}
+  .btn:hover{background:var(--primary-h)}.btn:disabled{opacity:.5;cursor:not-allowed}
+  .btn-ai{background:var(--ai)}.btn-ai:hover{background:var(--ai-h)}
+  .btn-gray{background:#64748b}.btn-gray:hover{background:#475569}
+  .btn-green{background:#16a34a}.btn-green:hover{background:#15803d}
+  .btn-red{background:#dc2626}.btn-red:hover{background:#b91c1c}
+  .btn-sm{padding:4px 9px;font-size:12px}
+  table{width:100%;border-collapse:collapse}
+  th,td{padding:7px 9px;border-bottom:1px solid var(--border);text-align:left;vertical-align:top;font-size:13px}
+  th{background:#f5f9fd;font-weight:600;color:#334155;white-space:nowrap}
+  .badge{display:inline-block;padding:2px 7px;border-radius:4px;font-size:11.5px;font-weight:600;border:1px solid transparent}
+  .b-OK,.b-INFO,.b-NOTICE,.b-DEBUG,.b-NORMAL{background:var(--ok-bg);color:var(--ok);border-color:#86efac}
+  .b-WARN,.b-MEDIUM,.b-LOW{background:var(--warn-bg);color:var(--warn);border-color:#fcd34d}
+  .b-CRIT,.b-ERR,.b-EMERG,.b-ALERT,.b-HIGH{background:var(--crit-bg);color:var(--crit);border-color:#fca5a5}
+  .b-proto{background:#e0f2fe;color:#0369a1;border-color:#bae6fd}
+  .msg{padding:10px 14px;border-radius:5px;margin-top:10px;font-size:13px;display:none}
+  .msg.ok{display:block;background:var(--ok-bg);color:var(--ok)}.msg.err{display:block;background:var(--crit-bg);color:var(--crit)}
+  code{background:#f1f5f9;padding:2px 5px;border-radius:4px;font-family:Consolas,monospace;font-size:12px;word-break:break-all}
+  .chk-box{display:inline-flex;align-items:center;gap:6px;padding:8px 12px;border:1px solid #c9d9ea;border-radius:5px;background:#f4f9ff;cursor:pointer;font-size:13px}
+  .filter-bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px;padding:10px 12px;background:#f8fafc;border:1px solid var(--border);border-radius:6px}
+  .filter-bar input,.filter-bar select{width:auto;min-width:130px;padding:6px 8px;font-size:12.5px}
+  .select-bar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:space-between;padding:10px 14px;background:#f5f3ff;border:1px solid #ddd6fe;border-radius:6px;margin-bottom:12px}
+  .log-msg-cell{font-family:Consolas,monospace;font-size:12px;word-break:break-word;max-width:560px;line-height:1.5}
+  .finding-card{border:1px solid var(--border);border-radius:6px;padding:12px 14px;background:#fbfdff;margin-bottom:10px}
+  .dim-row{display:flex;align-items:center;gap:8px;margin:7px 0;font-size:12.5px}
+  .dim-name{width:84px;font-weight:600}
+  .dim-bar{flex:1;height:8px;background:#e2e8f0;border-radius:99px;overflow:hidden}
+  .dim-fill{height:100%;background:var(--primary)}
+  .modal-mask{position:fixed;inset:0;background:rgba(15,23,42,.48);display:none;align-items:center;justify-content:center;z-index:999;padding:16px}
+  .modal-mask.open{display:flex}
+  .modal-dialog{background:#fff;border-radius:8px;width:100%;max-width:680px;box-shadow:0 20px 50px rgba(15,23,42,.28);overflow:hidden}
+  .modal-head{padding:14px 18px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center}
+  .modal-body{padding:16px 18px;max-height:74vh;overflow-y:auto}
+  .modal-foot{padding:12px 18px;border-top:1px solid var(--border);display:flex;justify-content:flex-end;gap:8px;background:#f8fafc}
+</style>
+</head>
+<body>
+<div class="layout">
+  <aside>
+    <div class="brand">
+      <img src="logo.png" alt="aiLogs" onerror="this.style.display='none'">
+      <div>aiLogs<small>智能日志服务 · 514 Rsyslog</small></div>
+    </div>
+
+    <div class="nav-group">本地 514 日志服务</div>
+    <button class="nav-btn active" data-tab="overview" onclick="switchTab('overview')">服务概览与归档</button>
+    <button class="nav-btn" data-tab="logs" onclick="switchTab('logs')">日志检索与保存</button>
+
+    <div class="nav-group">AI 智能分析</div>
+    <button class="nav-btn" data-tab="ai" onclick="switchTab('ai')">AI 日志分析报告</button>
+
+    <div class="nav-group">远端日志采集</div>
+    <button class="nav-btn" data-tab="remote" onclick="switchTab('remote')">远端 Rsyslog 采集</button>
+    <button class="nav-btn" data-tab="hosts" onclick="switchTab('hosts')">远端主机管理</button>
+
+    <div class="nav-group">系统与 AI 配置</div>
+    <button class="nav-btn" data-tab="settings" onclick="switchTab('settings')">514 服务与 AI 设置</button>
+
+    <div style="margin-top:24px;padding:12px 10px 0;border-top:1px solid rgba(255,255,255,.15)">
+      <button class="nav-btn" style="color:#fca5a5" onclick="shutdownApp()">退出日志服务</button>
+    </div>
+  </aside>
+
+  <main>
+    <!-- 1. 服务概览与本地归档 -->
+    <section id="tab-overview" class="tab active">
+      <div class="page-head">
+        <div>
+          <h2>本地 Rsyslog 514 服务概览</h2>
+          <div class="page-sub">独立智能日志服务软件 · 监听 UDP/TCP 514 端口实时接收 Linux Rsyslog 日志，支持 SQLite + 本地文件双持久化保存与 AI 选定日志分析</div>
+        </div>
+        <div class="row">
+          <button class="btn btn-green" onclick="serviceAction('start')">启动 514 服务</button>
+          <button class="btn btn-gray" onclick="serviceAction('restart')">重启服务</button>
+          <button class="btn btn-red" onclick="serviceAction('stop')">停止服务</button>
+          <button class="btn" onclick="sendTestLog()">发送测试日志</button>
+        </div>
+      </div>
+
+      <div id="svc-msg" class="msg"></div>
+
+      <div class="kpi-grid">
+        <div class="kpi hero">
+          <div class="lbl">本地 Rsyslog 服务状态</div>
+          <div class="val" id="k-svc-state">-</div>
+          <div class="sub" id="k-svc-ports">UDP: - · TCP: -</div>
+        </div>
+        <div class="kpi">
+          <div class="lbl">已保存日志总数</div>
+          <div class="val" id="k-total">0</div>
+          <div class="sub" id="k-today">今日入库 0 条</div>
+        </div>
+        <div class="kpi">
+          <div class="lbl">严重 / 错误日志（ERR及以上）</div>
+          <div class="val" style="color:var(--crit)" id="k-err">0</div>
+          <div class="sub" id="k-warn">警告（WARN）0 条</div>
+        </div>
+        <div class="kpi">
+          <div class="lbl">活跃日志来源主机</div>
+          <div class="val" id="k-hosts">0</div>
+          <div class="sub" id="k-recv">本次会话实时接收 0 条</div>
+        </div>
+      </div>
+
+      <div id="svc-err-box" class="card" style="display:none;border-left:4px solid var(--crit)">
+        <div style="font-size:13px;color:var(--crit)" id="svc-err-text"></div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-title">日志级别分布</div>
+          <div id="sev-bars"></div>
+        </div>
+        <div class="card">
+          <div class="card-title">高频日志来源主机 TOP 8</div>
+          <div id="host-bars"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="row" style="justify-content:space-between;margin-bottom:8px">
+          <div class="card-title" style="margin:0">本地日志归档文件（按日自动保存） <span id="arch-dir-lbl" style="font-size:12px;font-weight:400;color:var(--muted)"></span></div>
+          <div class="row">
+            <button class="btn btn-sm btn-gray" onclick="loadArchives()">刷新归档</button>
+            <a class="btn btn-sm btn-green" style="text-decoration:none" href="/api/db/backup">备份 SQLite (ailogs.db)</a>
+          </div>
+        </div>
+        <table>
+          <thead><tr><th>归档文件名</th><th>大小</th><th>最后更新时间</th><th>操作</th></tr></thead>
+          <tbody id="archives-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 2. 日志检索、保存与 AI 一键选择分析 -->
+    <section id="tab-logs" class="tab">
+      <div class="page-head">
+        <div>
+          <h2>日志检索、保存与 AI 一键分析</h2>
+          <div class="page-sub">勾选任意关注日志，点击「AI 一键分析所选日志」即可自动诊断安全风险与故障根因；支持按条件导出保存为 .log / .csv / .jsonl</div>
+        </div>
+        <div class="row">
+          <label class="chk-box" style="padding:5px 10px;font-size:12.5px"><input id="auto-refresh" type="checkbox" onchange="toggleAutoRefresh()"> 自动刷新 (5s)</label>
+          <button class="btn btn-gray" onclick="loadLogs()">立即刷新</button>
+        </div>
+      </div>
+
+      <div class="filter-bar">
+        <input id="f-q" placeholder="搜索日志关键字 / 应用 / 主机..." style="min-width:220px" onkeydown="if(event.key==='Enter'){LOG_PAGE=1;loadLogs()}">
+        <select id="f-sev" onchange="LOG_PAGE=1;loadLogs()">
+          <option value="">全部级别</option>
+          <option value="err_plus">仅 ERR 及以上 (0-3)</option>
+          <option value="0">EMERG (0)</option>
+          <option value="1">ALERT (1)</option>
+          <option value="2">CRIT (2)</option>
+          <option value="3">ERR (3)</option>
+          <option value="4">WARN (4)</option>
+          <option value="5">NOTICE (5)</option>
+          <option value="6">INFO (6)</option>
+          <option value="7">DEBUG (7)</option>
+        </select>
+        <select id="f-host" onchange="LOG_PAGE=1;loadLogs()"><option value="">全部主机</option></select>
+        <select id="f-ip" onchange="LOG_PAGE=1;loadLogs()"><option value="">全部来源 IP</option></select>
+        <select id="f-app" onchange="LOG_PAGE=1;loadLogs()"><option value="">全部应用</option></select>
+        <select id="f-proto" onchange="LOG_PAGE=1;loadLogs()">
+          <option value="">全部协议/来源</option>
+          <option value="udp">UDP 514</option>
+          <option value="tcp">TCP 514</option>
+          <option value="ssh-pull">SSH 远端拉取</option>
+        </select>
+        <button class="btn btn-sm" onclick="LOG_PAGE=1;loadLogs()">查询</button>
+        <button class="btn btn-sm btn-gray" onclick="resetLogFilters()">重置</button>
+      </div>
+
+      <!-- AI 一键选择分析 & 日志保存操作条 -->
+      <div class="select-bar">
+        <div class="row">
+          <b style="color:#5b21b6">已选择 <span id="sel-count">0</span> 条日志</b>
+          <button class="btn btn-sm btn-gray" onclick="selectAllCurrentPage(true)">全选当前页</button>
+          <button class="btn btn-sm btn-gray" onclick="clearSelectedLogs()">清空勾选</button>
+          <input id="ai-log-question" placeholder="可选：输入排查问题（如：是否存在暴力破解或服务崩溃）" style="width:310px;padding:5px 8px;font-size:12.5px">
+          <select id="ai-log-mode" style="width:150px;padding:5px 8px;font-size:12.5px">
+            <option value="auto">自动引擎</option>
+            <option value="llm">AI 大模型</option>
+            <option value="offline">离线专家引擎</option>
+          </select>
+          <button id="btn-ai-analyze" class="btn btn-ai" onclick="runAILogAnalysis()">AI 一键分析所选日志</button>
+        </div>
+        <div class="row">
+          <button class="btn btn-sm btn-green" onclick="exportLogs('log')" title="优先导出已选日志，未勾选则导出当前筛选结果">保存 .log</button>
+          <button class="btn btn-sm btn-green" onclick="exportLogs('csv')">保存 .csv</button>
+          <button class="btn btn-sm btn-green" onclick="exportLogs('jsonl')">保存 .jsonl</button>
+          <button class="btn btn-sm btn-red" onclick="deleteSelectedLogs()">删除所选</button>
+        </div>
+      </div>
+
+      <div id="logs-msg" class="msg"></div>
+
+      <div class="card" style="padding:10px;overflow-x:auto">
+        <table>
+          <thead>
+            <tr>
+              <th style="width:32px"><input id="chk-page-all" type="checkbox" onchange="selectAllCurrentPage(this.checked)"></th>
+              <th>ID</th>
+              <th>接收时间</th>
+              <th>来源 IP / 主机</th>
+              <th>协议</th>
+              <th>级别</th>
+              <th>应用</th>
+              <th>日志内容</th>
+            </tr>
+          </thead>
+          <tbody id="logs-tbody"></tbody>
+        </table>
+        <div class="row" style="justify-content:space-between;margin-top:10px;padding:0 6px">
+          <span id="logs-page-info" style="font-size:12.5px;color:var(--muted)">共 0 条</span>
+          <div class="row">
+            <button class="btn btn-sm btn-gray" onclick="changeLogPage(-1)">上一页</button>
+            <button class="btn btn-sm btn-gray" onclick="changeLogPage(1)">下一页</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. AI 日志分析报告与历史 -->
+    <section id="tab-ai" class="tab">
+      <div class="page-head">
+        <div>
+          <h2>AI 日志分析报告与历史记录</h2>
+          <div class="page-sub">基于你在「日志检索与保存」中勾选的日志条目生成根因分析、安全研判与处置建议（支持本地/在线大模型及内置离线日志专家引擎）</div>
+        </div>
+        <div class="row">
+          <button class="btn btn-ai" onclick="switchTab('logs')">去勾选日志分析</button>
+          <button class="btn btn-gray" onclick="copyAIMarkdown()">复制 Markdown</button>
+          <button class="btn btn-green" onclick="downloadAIMarkdown()">导出报告 (.md)</button>
+        </div>
+      </div>
+      <div id="ai-msg" class="msg"></div>
+
+      <div id="ai-result-wrap" style="display:none">
+        <div class="card">
+          <div class="row" style="justify-content:space-between;margin-bottom:8px">
+            <div class="card-title" style="margin:0">分析结论摘要 <span id="ai-res-meta" style="font-size:12px;font-weight:400;color:var(--muted)"></span></div>
+            <span id="ai-res-risk" class="badge"></span>
+          </div>
+          <div id="ai-res-summary" style="font-size:13.5px;line-height:1.8;background:#f8fafc;border:1px solid var(--border);border-radius:6px;padding:12px 14px"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">识别出的异常与处置建议</div>
+          <div id="ai-res-findings"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">完整 AI 分析报告（Markdown）</div>
+          <pre id="ai-res-md" style="white-space:pre-wrap;word-break:break-word;background:#0f172a;color:#e2e8f0;padding:14px 16px;border-radius:6px;font-size:12.5px;line-height:1.7;max-height:460px;overflow:auto;margin:0"></pre>
+        </div>
+      </div>
+
+      <div class="card" style="overflow-x:auto">
+        <div class="card-title">历史 AI 日志分析记录</div>
+        <table>
+          <thead><tr><th>分析时间</th><th>日志数</th><th>关注问题</th><th>引擎 / 模型</th><th>风险等级</th><th>结论摘要</th><th>操作</th></tr></thead>
+          <tbody id="ai-history-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 4. 远端 Rsyslog 采集与转发配置 -->
+    <section id="tab-remote" class="tab">
+      <div class="page-head">
+        <div>
+          <h2>远端 Rsyslog 采集与集中转发配置</h2>
+          <div class="page-sub">由原 AIOps 主项目分离的远端日志采集模块：检查远端主机 rsyslog 服务与转发规则、一键下发转发至本机 514 端口、按需 SSH 拉取历史日志入库</div>
+        </div>
+        <div class="row">
+          <button id="btn-remote-inspect" class="btn" onclick="runRemoteInspect()">一键采集全部远端 Rsyslog 状态</button>
+          <button class="btn btn-gray" onclick="switchTab('hosts')">管理远端主机</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">一键下发远端 Rsyslog 转发规则（指向本机 514 端口） & 远端日志拉取</div>
+        <div class="grid-3">
+          <div>
+            <label>选择远端主机</label>
+            <select id="rm-host-sel"><option value="">请先添加远端主机</option></select>
+          </div>
+          <div>
+            <label>本机日志服务器 IP（目标主机可访问的 IP）</label>
+            <input id="rm-target-ip" placeholder="例如：192.168.1.100">
+          </div>
+          <div class="row" style="align-items:flex-end">
+            <div style="flex:1"><label>端口</label><input id="rm-target-port" type="number" value="514"></div>
+            <div style="flex:1"><label>协议</label><select id="rm-target-proto"><option value="tcp">TCP (@@)</option><option value="udp">UDP (@)</option></select></div>
+          </div>
+        </div>
+        <div class="row" style="margin-top:12px;justify-content:space-between">
+          <div class="row">
+            <button class="btn" onclick="pushRemoteForward()">下发 /etc/rsyslog.d/99-ailogs-forward.conf</button>
+          </div>
+          <div class="row">
+            <select id="rm-pull-src" style="width:180px">
+              <option value="syslog">系统日志 (syslog/messages)</option>
+              <option value="auth">认证安全日志 (auth/secure)</option>
+              <option value="journal-err">系统错误 (journalctl -p err)</option>
+              <option value="kern">内核日志 (kern.log/dmesg)</option>
+            </select>
+            <input id="rm-pull-lines" type="number" value="100" min="10" max="1000" style="width:90px">
+            <button class="btn btn-green" onclick="pullRemoteLogs()">SSH 拉取日志入库</button>
+          </div>
+        </div>
+        <div id="remote-msg" class="msg"></div>
+      </div>
+
+      <div class="card" style="overflow-x:auto">
+        <div class="card-title">远端 Rsyslog 采集检查结果</div>
+        <table>
+          <thead><tr><th>采集时间</th><th>主机</th><th>连通状态</th><th>rsyslog</th><th>journald</th><th>远程转发配置</th><th>/var/log 大小</th><th>合规判定</th></tr></thead>
+          <tbody id="remote-checks-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 5. 远端主机管理 -->
+    <section id="tab-hosts" class="tab">
+      <div class="page-head">
+        <div>
+          <h2>远端主机管理</h2>
+          <div class="page-sub">用于 SSH 远端 rsyslog 状态采集、转发配置下发与历史日志拉取；密码与私钥采用 AES-256-GCM 加密存储</div>
+        </div>
+        <button class="btn" onclick="openHostModal()">+ 新增远端主机</button>
+      </div>
+      <div id="hosts-msg" class="msg"></div>
+      <div class="card" style="overflow-x:auto">
+        <table>
+          <thead><tr><th>分组</th><th>名称</th><th>IP:端口</th><th>用户</th><th>认证方式</th><th>最近采集</th><th>备注</th><th>操作</th></tr></thead>
+          <tbody id="hosts-tbody"></tbody>
+        </table>
+      </div>
+      <div class="card">
+        <div class="card-title">CSV 批量导入主机</div>
+        <div style="font-size:12px;color:var(--muted);margin-bottom:6px">格式：<code>分组,主机名,IP,端口,用户名,认证方式(password/key_file),密码或私钥路径,备注</code></div>
+        <textarea id="csv-hosts" rows="3" placeholder="生产组,web-01,10.0.0.11,22,sysadmin,password,YourPass,业务节点"></textarea>
+        <div style="margin-top:8px"><button class="btn btn-sm" onclick="importHostsCSV()">批量导入</button></div>
+      </div>
+    </section>
+
+    <!-- 6. 514 服务与 AI 设置 -->
+    <section id="tab-settings" class="tab">
+      <div class="page-head"><div><h2>本地 514 服务与 AI 模型配置</h2></div></div>
+
+      <div class="card">
+        <div class="card-title">本地 Rsyslog 服务（514 端口）与日志保存策略</div>
+        <div class="grid-3">
+          <div><label>监听地址</label><input id="c-bind" placeholder="0.0.0.0"></div>
+          <div><label>UDP 端口（默认 514）</label><input id="c-udp-port" type="number" min="1" max="65535"></div>
+          <div><label>TCP 端口（默认 514）</label><input id="c-tcp-port" type="number" min="1" max="65535"></div>
+        </div>
+        <div class="row" style="margin-top:10px">
+          <label class="chk-box"><input id="c-en-udp" type="checkbox"> 启用 UDP 监听</label>
+          <label class="chk-box"><input id="c-en-tcp" type="checkbox"> 启用 TCP 监听</label>
+          <label class="chk-box"><input id="c-auto-start" type="checkbox"> 启动软件时自动开启 514 服务</label>
+          <label class="chk-box"><input id="c-archive" type="checkbox"> 同步归档保存为本地按日 .log 文件</label>
+        </div>
+        <div class="grid-3" style="margin-top:10px">
+          <div><label>本地 .log 归档目录</label><input id="c-arch-dir"></div>
+          <div><label>数据库保留天数</label><input id="c-ret-days" type="number" min="1" max="3650"></div>
+          <div><label>数据库最大日志条数</label><input id="c-max-logs" type="number" min="1000" max="5000000"></div>
+        </div>
+        <div class="row" style="margin-top:14px">
+          <button class="btn" onclick="saveSyslogConfig(true)">保存并重启 514 服务</button>
+          <button class="btn btn-gray" onclick="saveSyslogConfig(false)">仅保存配置</button>
+          <button class="btn btn-red btn-sm" onclick="purgeOldLogs()">立即按保留策略清理过期日志</button>
+        </div>
+        <div id="cfg-msg" class="msg"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">AI 日志分析大模型配置（兼容 OpenAI / Ollama / vLLM / DeepSeek）</div>
+        <div style="font-size:12.5px;color:var(--muted);margin-bottom:10px">
+          未启用外部大模型时，默认使用内置 <b>离线智能日志专家引擎</b>（零联网依赖）。启用后将对所选日志进行深度语义研判与关联分析，API Key 采用 AES-256-GCM 加密保存。
+        </div>
+        <div style="margin-bottom:10px">
+          <label class="chk-box"><input id="ai-enabled" type="checkbox"> 启用外部/内网 AI 大模型进行所选日志分析</label>
+        </div>
+        <div class="grid-3">
+          <div><label>API Base URL</label><input id="ai-base-url" placeholder="http://127.0.0.1:11434/v1"></div>
+          <div><label>模型名称（Model）</label><input id="ai-model" placeholder="qwen2.5:7b / deepseek-chat"></div>
+          <div><label>超时时间（秒）</label><input id="ai-timeout" type="number" min="10" max="300" value="90"></div>
+        </div>
+        <div class="grid-2" style="margin-top:10px">
+          <div><label>API Key <span id="ai-key-status" style="font-weight:400;color:var(--muted)"></span></label><input id="ai-api-key" type="password" placeholder="留空表示保持原密钥不变"></div>
+          <div><label>补充分析提示词（可选）</label><input id="ai-extra-prompt" placeholder="例如：重点关注入侵溯源和数据库异常"></div>
+        </div>
+        <div class="row" style="margin-top:14px">
+          <button class="btn" onclick="saveAIConfig()">保存 AI 配置</button>
+          <button class="btn btn-gray" onclick="testAIConnection()">测试 AI 连通性</button>
+          <button class="btn btn-red btn-sm" onclick="clearAIApiKey()">清除 API Key</button>
+        </div>
+        <div id="ai-cfg-msg" class="msg"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">存储与加密状态</div>
+        <div id="storage-meta" style="font-size:13px;line-height:1.9"></div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<!-- 主机编辑弹窗 -->
+<div id="host-modal" class="modal-mask" onclick="if(event.target===this) closeHostModal()">
+  <div class="modal-dialog">
+    <div class="modal-head">
+      <h3 style="margin:0;font-size:16px">远端主机配置</h3>
+      <button style="background:transparent;border:0;font-size:20px;cursor:pointer" onclick="closeHostModal()">&times;</button>
+    </div>
+    <div class="modal-body">
+      <input type="hidden" id="h-id">
+      <div class="grid-2">
+        <div><label>分组</label><input id="h-group" value="默认分组"></div>
+        <div><label>主机名称</label><input id="h-name" placeholder="app-node-01"></div>
+        <div><label>IP 地址 *</label><input id="h-ip" placeholder="192.168.1.10"></div>
+        <div><label>SSH 端口</label><input id="h-port" type="number" value="22"></div>
+        <div><label>用户名</label><input id="h-user" value="sysadmin"></div>
+        <div><label>认证方式</label><select id="h-auth"><option value="password">密码认证</option><option value="key_file">私钥文件路径</option><option value="key_text">粘贴私钥文本</option></select></div>
+      </div>
+      <div style="margin-top:10px"><label>密码 / 私钥路径 / 私钥内容（编辑留空表示不修改）</label><textarea id="h-secret" rows="3"></textarea></div>
+      <div class="grid-2" style="margin-top:10px">
+        <div><label>私钥口令（可选）</label><input id="h-passphrase" type="password"></div>
+        <div><label>备注</label><input id="h-note"></div>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn btn-gray" onclick="closeHostModal()">取消</button>
+      <button class="btn" onclick="saveHost()">保存主机</button>
+    </div>
+  </div>
+</div>
+
+<!-- 单条日志原文弹窗 -->
+<div id="raw-modal" class="modal-mask" onclick="if(event.target===this) document.getElementById('raw-modal').classList.remove('open')">
+  <div class="modal-dialog">
+    <div class="modal-head">
+      <h3 style="margin:0;font-size:16px">日志完整详情</h3>
+      <button style="background:transparent;border:0;font-size:20px;cursor:pointer" onclick="document.getElementById('raw-modal').classList.remove('open')">&times;</button>
+    </div>
+    <div class="modal-body">
+      <pre id="raw-modal-text" style="white-space:pre-wrap;word-break:break-all;background:#0f172a;color:#e2e8f0;padding:12px;border-radius:6px;font-size:12.5px;margin:0"></pre>
+    </div>
+    <div class="modal-foot">
+      <button class="btn btn-gray" onclick="document.getElementById('raw-modal').classList.remove('open')">关闭</button>
+    </div>
+  </div>
+</div>
+
+<script>
+let STATE = {};
+let LOG_ITEMS = [];
+let LOG_PAGE = 1;
+let LOG_TOTAL = 0;
+const LOG_PAGE_SIZE = 50;
+const SELECTED_LOG_IDS = new Set();
+let ACTIVE_ANALYSIS = null;
+let AUTO_TIMER = null;
+
+function esc(s) {
+  return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+function showMsg(id, ok, text) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.className = 'msg ' + (ok ? 'ok' : 'err');
+  el.textContent = text;
+}
+
+function switchTab(id) {
+  document.querySelectorAll('.tab').forEach(e => e.classList.remove('active'));
+  document.querySelectorAll('.nav-btn').forEach(e => e.classList.toggle('active', e.dataset.tab === id));
+  const target = document.getElementById('tab-' + id);
+  if (target) target.classList.add('active');
+  if (id === 'logs') loadLogs();
+  if (id === 'overview') loadArchives();
+}
+
+async function loadState() {
+  const res = await fetch('/api/state');
+  STATE = await res.json();
+  renderOverview();
+  renderFacets();
+  renderHosts();
+  renderRemoteChecks();
+  renderAIHistory();
+  renderSettings();
+}
+
+function renderOverview() {
+  const sv = STATE.service_status || {};
+  const st = STATE.stats || {};
+  document.getElementById('k-svc-state').textContent = sv.running ? '运行中' : '已停止';
+  const uTxt = sv.udp_running ? `UDP ${sv.udp_addr}` : 'UDP 未启动';
+  const tTxt = sv.tcp_running ? `TCP ${sv.tcp_addr}` : 'TCP 未启动';
+  document.getElementById('k-svc-ports').textContent = `${uTxt} · ${tTxt}`;
+  document.getElementById('k-total').textContent = st.total || 0;
+  document.getElementById('k-today').textContent = `今日入库 ${st.today_count || 0} 条`;
+  document.getElementById('k-err').textContent = st.error_count || 0;
+  document.getElementById('k-warn').textContent = `警告（WARN）${st.warn_count || 0} 条`;
+  document.getElementById('k-hosts').textContent = st.source_hosts || 0;
+  document.getElementById('k-recv').textContent = `本次会话实时接收 ${sv.received_count || 0} 条`;
+
+  const errs = [sv.udp_error, sv.tcp_error].filter(Boolean);
+  const errBox = document.getElementById('svc-err-box');
+  if (errs.length) {
+    errBox.style.display = 'block';
+    document.getElementById('svc-err-text').textContent = '监听提示：' + errs.join('；');
+  } else {
+    errBox.style.display = 'none';
+  }
+
+  const sevs = ['EMERG','ALERT','CRIT','ERR','WARN','NOTICE','INFO','DEBUG'];
+  const bySev = st.by_severity || {};
+  const total = Math.max(1, st.total || 0);
+  document.getElementById('sev-bars').innerHTML = sevs.map(k => {
+    const cnt = bySev[k] || 0;
+    const pct = Math.round((cnt / total) * 100);
+    const col = (k==='EMERG'||k==='ALERT'||k==='CRIT'||k==='ERR') ? '#dc2626' : (k==='WARN' ? '#d97706' : '#1b6ca8');
+    return `<div class="dim-row"><span class="dim-name"><span class="badge b-${k}">${k}</span></span><div class="dim-bar"><div class="dim-fill" style="width:${pct}%;background:${col}"></div></div><b style="width:62px;text-align:right">${cnt}</b></div>`;
+  }).join('');
+
+  const top = st.top_hosts || [];
+  const maxH = top.length ? Math.max(1, top[0].count) : 1;
+  document.getElementById('host-bars').innerHTML = top.length ? top.map(h => {
+    const pct = Math.round((h.count / maxH) * 100);
+    return `<div class="dim-row"><span class="dim-name" style="width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(h.host)}">${esc(h.host)}</span><div class="dim-bar"><div class="dim-fill" style="width:${pct}%"></div></div><b style="width:62px;text-align:right">${h.count}</b></div>`;
+  }).join('') : '<div style="color:var(--muted);font-size:13px">暂无入库日志，可点击右上角「发送测试日志」验证 514 接收</div>';
+}
+
+async function loadArchives() {
+  const res = await fetch('/api/logs/archives');
+  const d = await res.json();
+  document.getElementById('arch-dir-lbl').textContent = d.archive_dir ? `（目录：${d.archive_dir}）` : '';
+  const files = d.files || [];
+  const tb = document.getElementById('archives-tbody');
+  if (!files.length) {
+    tb.innerHTML = '<tr><td colspan="4" style="text-align:center;color:var(--muted)">暂无归档文件（开启同步归档并接收日志后自动生成按日 .log 文件）</td></tr>';
+  } else {
+    tb.innerHTML = files.map(f => `<tr>
+      <td><code>${esc(f.name)}</code></td>
+      <td>${(f.size / 1024).toFixed(1)} KB</td>
+      <td>${esc(f.mod_time)}</td>
+      <td><a class="btn btn-sm btn-green" style="text-decoration:none" href="/api/logs/archives/download?name=${encodeURIComponent(f.name)}">下载保存</a></td>
+    </tr>`).join('');
+  }
+}
+
+async function serviceAction(act) {
+  const res = await fetch('/api/service/' + act, { method:'POST' });
+  const d = await res.json();
+  showMsg('svc-msg', !!d.ok, d.ok ? `514 服务操作（${act}）成功` : (d.error || '操作失败'));
+  await loadState();
+}
+
+async function sendTestLog() {
+  const res = await fetch('/api/service/test-send', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ protocol:'udp', message:'aiLogs 514 本地服务自检测试日志' }) });
+  const d = await res.json();
+  showMsg('svc-msg', !!d.ok, d.ok ? '已发送测试 Syslog 数据包并入库保存！' : ('发送失败：' + (d.error || '未知错误')));
+  await loadState();
+  await loadArchives();
+}
+
+// ================= 日志检索与多选 =================
+function renderFacets() {
+  const fc = STATE.facets || {};
+  const fill = (id, label, arr) => {
+    const sel = document.getElementById(id);
+    if (!sel) return;
+    const prev = sel.value;
+    sel.innerHTML = `<option value="">${label}</option>` + (arr || []).map(v => `<option value="${esc(v)}">${esc(v)}</option>`).join('');
+    if (prev) sel.value = prev;
+  };
+  fill('f-host', '全部主机', fc.hosts);
+  fill('f-ip', '全部来源 IP', fc.ips);
+  fill('f-app', '全部应用', fc.apps);
+}
+
+function buildLogQueryParams() {
+  const p = new URLSearchParams();
+  const q = document.getElementById('f-q').value.trim();
+  const sev = document.getElementById('f-sev').value;
+  const host = document.getElementById('f-host').value;
+  const ip = document.getElementById('f-ip').value;
+  const app = document.getElementById('f-app').value;
+  const proto = document.getElementById('f-proto').value;
+  if (q) p.set('q', q);
+  if (sev === 'err_plus') p.set('max_sev', '3');
+  else if (sev !== '') p.set('severity', sev);
+  if (host) p.set('hostname', host);
+  if (ip) p.set('source_ip', ip);
+  if (app) p.set('app_name', app);
+  if (proto) p.set('protocol', proto);
+  p.set('page', String(LOG_PAGE));
+  p.set('page_size', String(LOG_PAGE_SIZE));
+  return p;
+}
+
+async function loadLogs() {
+  const res = await fetch('/api/logs?' + buildLogQueryParams().toString());
+  const d = await res.json();
+  LOG_ITEMS = d.items || [];
+  LOG_TOTAL = d.total || 0;
+  const tb = document.getElementById('logs-tbody');
+  if (!LOG_ITEMS.length) {
+    tb.innerHTML = '<tr><td colspan="8" style="text-align:center;color:var(--muted)">暂无匹配日志</td></tr>';
+  } else {
+    tb.innerHTML = LOG_ITEMS.map(l => {
+      const checked = SELECTED_LOG_IDS.has(l.id) ? 'checked' : '';
+      return `<tr>
+        <td><input type="checkbox" ${checked} onchange="toggleSelectLog(${l.id}, this.checked)"></td>
+        <td>${l.id}</td>
+        <td style="white-space:nowrap">${esc(l.received_at)}</td>
+        <td><b>${esc(l.hostname || '-')}</b><div style="font-size:11.5px;color:var(--muted)">${esc(l.source_ip || '')}</div></td>
+        <td><span class="badge b-proto">${esc(l.protocol)}</span></td>
+        <td><span class="badge b-${esc(l.sev_name)}">${esc(l.sev_name)}</span></td>
+        <td><code>${esc(l.app_name || '-')}</code></td>
+        <td class="log-msg-cell" style="cursor:pointer" title="点击查看原文" onclick="showRawLog(${l.id})">${esc(l.message)}</td>
+      </tr>`;
+    }).join('');
+  }
+  const totalPages = Math.max(1, Math.ceil(LOG_TOTAL / LOG_PAGE_SIZE));
+  document.getElementById('logs-page-info').textContent = `共 ${LOG_TOTAL} 条 · 第 ${LOG_PAGE} / ${totalPages} 页`;
+  updateSelectedCountUI();
+}
+
+function showRawLog(id) {
+  const item = LOG_ITEMS.find(x => x.id === id);
+  if (!item) return;
+  document.getElementById('raw-modal-text').textContent = JSON.stringify(item, null, 2);
+  document.getElementById('raw-modal').classList.add('open');
+}
+
+function toggleSelectLog(id, checked) {
+  if (checked) SELECTED_LOG_IDS.add(id);
+  else SELECTED_LOG_IDS.delete(id);
+  updateSelectedCountUI();
+}
+
+function selectAllCurrentPage(checked) {
+  LOG_ITEMS.forEach(l => {
+    if (checked) SELECTED_LOG_IDS.add(l.id);
+    else SELECTED_LOG_IDS.delete(l.id);
+  });
+  const chkAll = document.getElementById('chk-page-all');
+  if (chkAll) chkAll.checked = checked;
+  loadLogs();
+}
+
+function clearSelectedLogs() {
+  SELECTED_LOG_IDS.clear();
+  const chkAll = document.getElementById('chk-page-all');
+  if (chkAll) chkAll.checked = false;
+  loadLogs();
+}
+
+function updateSelectedCountUI() {
+  document.getElementById('sel-count').textContent = String(SELECTED_LOG_IDS.size);
+}
+
+function changeLogPage(delta) {
+  const totalPages = Math.max(1, Math.ceil(LOG_TOTAL / LOG_PAGE_SIZE));
+  const next = LOG_PAGE + delta;
+  if (next < 1 || next > totalPages) return;
+  LOG_PAGE = next;
+  loadLogs();
+}
+
+function resetLogFilters() {
+  ['f-q','f-sev','f-host','f-ip','f-app','f-proto'].forEach(id => { document.getElementById(id).value = ''; });
+  LOG_PAGE = 1;
+  loadLogs();
+}
+
+function toggleAutoRefresh() {
+  if (AUTO_TIMER) { clearInterval(AUTO_TIMER); AUTO_TIMER = null; }
+  if (document.getElementById('auto-refresh').checked) {
+    AUTO_TIMER = setInterval(() => { loadLogs(); loadState(); }, 5000);
+  }
+}
+
+function exportLogs(fmt) {
+  const p = buildLogQueryParams();
+  p.set('format', fmt);
+  if (SELECTED_LOG_IDS.size > 0) {
+    p.set('ids', Array.from(SELECTED_LOG_IDS).join(','));
+  }
+  window.location.href = '/api/logs/export?' + p.toString();
+}
+
+async function deleteSelectedLogs() {
+  if (SELECTED_LOG_IDS.size === 0) { showMsg('logs-msg', false, '请先勾选需要删除的日志'); return; }
+  if (!confirm(`确认删除已选择的 ${SELECTED_LOG_IDS.size} 条日志？`)) return;
+  const res = await fetch('/api/logs', { method:'DELETE', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ ids: Array.from(SELECTED_LOG_IDS) }) });
+  const d = await res.json();
+  if (d.ok) {
+    SELECTED_LOG_IDS.clear();
+    showMsg('logs-msg', true, `已删除 ${d.deleted} 条日志`);
+    await loadLogs();
+    await loadState();
+  }
+}
+
+// ================= AI 一键分析所选日志 =================
+async function runAILogAnalysis() {
+  const ids = Array.from(SELECTED_LOG_IDS);
+  if (ids.length === 0) {
+    showMsg('logs-msg', false, '请先在下方列表中勾选至少 1 条需要分析的日志！');
+    return;
+  }
+  const btn = document.getElementById('btn-ai-analyze');
+  btn.disabled = true;
+  btn.textContent = 'AI 分析中...';
+  showMsg('logs-msg', true, `正在使用 AI 分析所选 ${ids.length} 条日志，请稍候...`);
+  try {
+    const payload = {
+      log_ids: ids,
+      question: document.getElementById('ai-log-question').value.trim(),
+      mode: document.getElementById('ai-log-mode').value
+    };
+    const res = await fetch('/api/ai/analyze-logs', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload) });
+    const d = await res.json();
+    if (!d.ok) {
+      showMsg('logs-msg', false, d.error || 'AI 分析失败');
+    } else {
+      ACTIVE_ANALYSIS = d.analysis;
+      renderActiveAnalysis(d.analysis);
+      switchTab('ai');
+      showMsg('ai-msg', true, `AI 日志分析完成（共分析 ${d.analysis.log_count} 条，引擎：${d.analysis.model}，耗时 ${d.analysis.duration_ms}ms）`);
+      await loadState();
+    }
+  } catch (e) {
+    showMsg('logs-msg', false, '请求失败：' + e.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'AI 一键分析所选日志';
+  }
+}
+
+function renderActiveAnalysis(rec) {
+  const wrap = document.getElementById('ai-result-wrap');
+  if (!rec) { wrap.style.display = 'none'; return; }
+  wrap.style.display = 'block';
+  document.getElementById('ai-res-meta').textContent = ` · ${rec.created_at} · ${rec.model} · 共 ${rec.log_count} 条日志 · ${rec.duration_ms || 0}ms`;
+  const rk = document.getElementById('ai-res-risk');
+  rk.textContent = '风险评级：' + (rec.risk_level || 'NORMAL');
+  rk.className = 'badge b-' + (rec.risk_level || 'NORMAL');
+  document.getElementById('ai-res-summary').textContent = rec.summary || '';
+  const list = rec.findings || [];
+  document.getElementById('ai-res-findings').innerHTML = list.length ? list.map((f, i) => `
+    <div class="finding-card" style="border-left:4px solid ${f.severity==='CRIT'?'var(--crit)':'var(--warn)'}">
+      <div class="row" style="justify-content:space-between;margin-bottom:6px">
+        <div><span class="badge b-${esc(f.severity)}">${esc(f.severity)}</span> <b style="margin-left:6px">${i+1}. [${esc(f.category)}] ${esc(f.title)}</b></div>
+        <span style="font-size:12px;color:var(--muted)">命中 ${f.count} 条</span>
+      </div>
+      <div style="font-size:12.5px;line-height:1.75">
+        <div><b>现象摘要：</b>${esc(f.detail)}</div>
+        <div><b>根因分析：</b>${esc(f.root_cause)}</div>
+        <div><b>处置建议：</b>${esc(f.suggestion)}</div>
+        ${f.command ? `<div><b>排查命令：</b><code>${esc(f.command)}</code></div>` : ''}
+      </div>
+    </div>
+  `).join('') : '<div style="color:var(--ok);font-size:13px">未识别到高危异常特征。</div>';
+  document.getElementById('ai-res-md').textContent = rec.markdown || '';
+}
+
+function renderAIHistory() {
+  const list = STATE.ai_analyses || [];
+  if (!ACTIVE_ANALYSIS && list.length) ACTIVE_ANALYSIS = list[0];
+  renderActiveAnalysis(ACTIVE_ANALYSIS);
+  const tb = document.getElementById('ai-history-tbody');
+  if (!list.length) {
+    tb.innerHTML = '<tr><td colspan="7" style="text-align:center;color:var(--muted)">暂无 AI 日志分析记录</td></tr>';
+  } else {
+    tb.innerHTML = list.map(r => `<tr>
+      <td style="white-space:nowrap">${esc(r.created_at)}</td>
+      <td>${r.log_count} 条</td>
+      <td>${esc(r.question || '-')}</td>
+      <td><code>${esc(r.model)}</code></td>
+      <td><span class="badge b-${esc(r.risk_level)}">${esc(r.risk_level)}</span></td>
+      <td style="max-width:320px">${esc(r.summary)}</td>
+      <td style="white-space:nowrap">
+        <button class="btn btn-sm" onclick="selectAnalysis('${esc(r.id)}')">查看</button>
+        <button class="btn btn-sm btn-red" onclick="deleteAnalysis('${esc(r.id)}')">删除</button>
+      </td>
+    </tr>`).join('');
+  }
+}
+
+function selectAnalysis(id) {
+  const f = (STATE.ai_analyses || []).find(x => x.id === id);
+  if (f) { ACTIVE_ANALYSIS = f; renderActiveAnalysis(f); }
+}
+
+async function deleteAnalysis(id) {
+  if (!confirm('确认删除该分析记录？')) return;
+  await fetch('/api/ai/analyses?id=' + encodeURIComponent(id), { method:'DELETE' });
+  if (ACTIVE_ANALYSIS && ACTIVE_ANALYSIS.id === id) ACTIVE_ANALYSIS = null;
+  await loadState();
+}
+
+function copyAIMarkdown() {
+  if (!ACTIVE_ANALYSIS || !ACTIVE_ANALYSIS.markdown) { showMsg('ai-msg', false, '暂无报告可复制'); return; }
+  navigator.clipboard.writeText(ACTIVE_ANALYSIS.markdown).then(
+    () => showMsg('ai-msg', true, '已复制 Markdown 报告到剪贴板'),
+    () => showMsg('ai-msg', false, '复制失败')
+  );
+}
+
+function downloadAIMarkdown() {
+  if (!ACTIVE_ANALYSIS || !ACTIVE_ANALYSIS.markdown) { showMsg('ai-msg', false, '暂无报告可导出'); return; }
+  const blob = new Blob([ACTIVE_ANALYSIS.markdown], { type:'text/markdown;charset=utf-8' });
+  const u = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = u;
+  a.download = `ai-log-analysis-${(ACTIVE_ANALYSIS.created_at||'report').replace(/[: ]/g,'-')}.md`;
+  a.click();
+  URL.revokeObjectURL(u);
+}
+
+// ================= 远端 Rsyslog 采集与主机管理 =================
+function renderHosts() {
+  const hosts = STATE.hosts || [];
+  const sel = document.getElementById('rm-host-sel');
+  const prev = sel.value;
+  sel.innerHTML = hosts.length ? hosts.map(h => `<option value="${esc(h.id)}">[${esc(h.group)}] ${esc(h.name)} (${esc(h.ip)})</option>`).join('') : '<option value="">请先添加远端主机</option>';
+  if (prev) sel.value = prev;
+
+  const tb = document.getElementById('hosts-tbody');
+  if (!hosts.length) {
+    tb.innerHTML = '<tr><td colspan="8" style="text-align:center;color:var(--muted)">暂无远端主机，请点击右上角「新增远端主机」或下方 CSV 批量导入</td></tr>';
+  } else {
+    tb.innerHTML = hosts.map(h => `<tr>
+      <td>${esc(h.group)}</td>
+      <td><b>${esc(h.name)}</b></td>
+      <td><code>${esc(h.ip)}:${h.port}</code></td>
+      <td>${esc(h.user)}</td>
+      <td>${esc(h.auth_type)}</td>
+      <td>${esc(h.last_collect || '-')}</td>
+      <td>${esc(h.note || '')}</td>
+      <td style="white-space:nowrap">
+        <button class="btn btn-sm btn-gray" onclick="testHost('${esc(h.id)}')">测连通</button>
+        <button class="btn btn-sm" onclick="editHost('${esc(h.id)}')">编辑</button>
+        <button class="btn btn-sm btn-red" onclick="deleteHost('${esc(h.id)}')">删除</button>
+      </td>
+    </tr>`).join('');
+  }
+}
+
+function renderRemoteChecks() {
+  const list = STATE.remote_checks || [];
+  const tb = document.getElementById('remote-checks-tbody');
+  if (!list.length) {
+    tb.innerHTML = '<tr><td colspan="8" style="text-align:center;color:var(--muted)">暂无远端 Rsyslog 采集记录，点击上方「一键采集全部远端 Rsyslog 状态」执行采集</td></tr>';
+  } else {
+    tb.innerHTML = list.map(r => `<tr>
+      <td style="white-space:nowrap">${esc(r.checked_at)}</td>
+      <td><b>${esc(r.host_name)}</b><div style="font-size:11.5px;color:var(--muted)">${esc(r.host_ip)}</div></td>
+      <td>${r.reachable ? '<span class="badge b-OK">在线</span>' : `<span class="badge b-CRIT">失败</span><div style="font-size:11px;color:var(--crit)">${esc(r.error)}</div>`}</td>
+      <td><span class="badge ${r.rsyslog_state==='active'?'b-OK':'b-WARN'}">${esc(r.rsyslog_state || '-')}</span></td>
+      <td>${esc(r.journald_state || '-')}</td>
+      <td><code>${esc(r.remote_rules || '未配置')}</code></td>
+      <td>${esc(r.var_log_size || '-')}</td>
+      <td>${r.forward_ok ? '<span class="badge b-OK">已集中转发</span>' : '<span class="badge b-WARN">未转发</span>'}</td>
+    </tr>`).join('');
+  }
+}
+
+async function runRemoteInspect() {
+  const btn = document.getElementById('btn-remote-inspect');
+  btn.disabled = true; btn.textContent = '采集中...';
+  try {
+    const res = await fetch('/api/remote/inspect', { method:'POST', headers:{'Content-Type':'application/json'}, body:'{}' });
+    const d = await res.json();
+    showMsg('remote-msg', !!d.ok, d.ok ? `远端 Rsyslog 采集完成（共检测 ${(d.results||[]).length} 台主机）` : (d.error || '采集失败'));
+    await loadState();
+  } finally {
+    btn.disabled = false; btn.textContent = '一键采集全部远端 Rsyslog 状态';
+  }
+}
+
+async function pushRemoteForward() {
+  const hostId = document.getElementById('rm-host-sel').value;
+  const targetHost = document.getElementById('rm-target-ip').value.trim();
+  const port = parseInt(document.getElementById('rm-target-port').value, 10) || 514;
+  const proto = document.getElementById('rm-target-proto').value;
+  if (!hostId) { showMsg('remote-msg', false, '请先选择远端主机'); return; }
+  if (!targetHost) { showMsg('remote-msg', false, '请填写本机日志服务器 IP'); return; }
+  if (!confirm(`确认在所选远端 Linux 主机写入 /etc/rsyslog.d/99-ailogs-forward.conf 并转发日志至 ${proto.toUpperCase()} ${targetHost}:${port}？`)) return;
+  const res = await fetch('/api/remote/configure-forward', {
+    method:'POST', headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({ host_id: hostId, target_host: targetHost, port, protocol: proto })
+  });
+  const d = await res.json();
+  showMsg('remote-msg', !!d.ok, d.ok ? `下发成功：${d.output}` : ('下发失败：' + (d.error || '未知错误')));
+}
+
+async function pullRemoteLogs() {
+  const hostId = document.getElementById('rm-host-sel').value;
+  if (!hostId) { showMsg('remote-msg', false, '请先选择远端主机'); return; }
+  showMsg('remote-msg', true, '正在通过 SSH 拉取远端日志并保存至本地数据库...');
+  const res = await fetch('/api/remote/pull', {
+    method:'POST', headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({
+      host_id: hostId,
+      source: document.getElementById('rm-pull-src').value,
+      lines: parseInt(document.getElementById('rm-pull-lines').value, 10) || 100
+    })
+  });
+  const d = await res.json();
+  showMsg('remote-msg', !!d.ok, d.ok ? `成功拉取并保存 ${d.pulled} 条远端日志，可在「日志检索与保存」中勾选进行 AI 分析` : ('拉取失败：' + (d.error || '未知错误')));
+  await loadState();
+}
+
+function openHostModal() {
+  ['h-id','h-name','h-ip','h-secret','h-passphrase','h-note'].forEach(id => document.getElementById(id).value = '');
+  document.getElementById('h-group').value = '默认分组';
+  document.getElementById('h-port').value = '22';
+  document.getElementById('h-user').value = 'sysadmin';
+  document.getElementById('h-auth').value = 'password';
+  document.getElementById('host-modal').classList.add('open');
+}
+function closeHostModal() { document.getElementById('host-modal').classList.remove('open'); }
+function editHost(id) {
+  const h = (STATE.hosts || []).find(x => x.id === id);
+  if (!h) return;
+  document.getElementById('h-id').value = h.id;
+  document.getElementById('h-group').value = h.group || '默认分组';
+  document.getElementById('h-name').value = h.name || '';
+  document.getElementById('h-ip').value = h.ip || '';
+  document.getElementById('h-port').value = h.port || 22;
+  document.getElementById('h-user').value = h.user || 'sysadmin';
+  document.getElementById('h-auth').value = h.auth_type || 'password';
+  document.getElementById('h-secret').value = h.key_path || '';
+  document.getElementById('h-passphrase').value = '';
+  document.getElementById('h-note').value = h.note || '';
+  document.getElementById('host-modal').classList.add('open');
+}
+async function saveHost() {
+  const payload = {
+    id: document.getElementById('h-id').value,
+    group: document.getElementById('h-group').value.trim(),
+    name: document.getElementById('h-name').value.trim(),
+    ip: document.getElementById('h-ip').value.trim(),
+    port: parseInt(document.getElementById('h-port').value, 10) || 22,
+    user: document.getElementById('h-user').value.trim(),
+    auth_type: document.getElementById('h-auth').value,
+    secret: document.getElementById('h-secret').value,
+    passphrase: document.getElementById('h-passphrase').value,
+    note: document.getElementById('h-note').value.trim()
+  };
+  const res = await fetch('/api/hosts', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload) });
+  const d = await res.json();
+  if (d.ok) { closeHostModal(); showMsg('hosts-msg', true, '主机已保存'); await loadState(); }
+  else showMsg('hosts-msg', false, d.error || '保存失败');
+}
+async function testHost(id) {
+  showMsg('hosts-msg', true, '正在测试 SSH 连通性...');
+  const res = await fetch('/api/hosts/test', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ host_id: id }) });
+  const d = await res.json();
+  showMsg('hosts-msg', !!d.ok, d.ok ? `连接成功（${d.duration_ms}ms）：${d.output}` : ('连接失败：' + (d.error || '未知错误')));
+}
+async function deleteHost(id) {
+  if (!confirm('确认删除该远端主机？')) return;
+  await fetch('/api/hosts?id=' + encodeURIComponent(id), { method:'DELETE' });
+  await loadState();
+}
+async function importHostsCSV() {
+  const res = await fetch('/api/hosts/import', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ csv: document.getElementById('csv-hosts').value }) });
+  const d = await res.json();
+  showMsg('hosts-msg', !!d.ok, d.ok ? `导入完成：新增 ${d.added} 台，跳过重复 ${d.skipped} 台` : (d.error || '导入失败'));
+  if (d.ok) { document.getElementById('csv-hosts').value = ''; await loadState(); }
+}
+
+// ================= 系统与 AI 设置 =================
+function renderSettings() {
+  const c = STATE.syslog_config || {};
+  document.getElementById('c-bind').value = c.bind_addr || '0.0.0.0';
+  document.getElementById('c-udp-port').value = c.udp_port ?? 514;
+  document.getElementById('c-tcp-port').value = c.tcp_port ?? 514;
+  document.getElementById('c-en-udp').checked = c.enable_udp !== false;
+  document.getElementById('c-en-tcp').checked = c.enable_tcp !== false;
+  document.getElementById('c-auto-start').checked = c.auto_start !== false;
+  document.getElementById('c-archive').checked = c.archive_to_file !== false;
+  document.getElementById('c-arch-dir').value = c.archive_dir || '';
+  document.getElementById('c-ret-days').value = c.retention_days ?? 30;
+  document.getElementById('c-max-logs').value = c.max_logs ?? 200000;
+
+  const ai = STATE.ai_config || {};
+  document.getElementById('ai-enabled').checked = !!ai.enabled;
+  document.getElementById('ai-base-url').value = ai.base_url || 'http://127.0.0.1:11434/v1';
+  document.getElementById('ai-model').value = ai.model || 'qwen2.5:7b';
+  document.getElementById('ai-timeout').value = ai.timeout_sec ?? 90;
+  document.getElementById('ai-extra-prompt').value = ai.extra_prompt || '';
+  document.getElementById('ai-api-key').value = '';
+  document.getElementById('ai-key-status').textContent = ai.has_api_key ? `（已保存：${ai.api_key_masked || '****'}）` : '（未设置）';
+
+  const si = STATE.storage_info || {};
+  document.getElementById('storage-meta').innerHTML = `
+    <div><b>数据库引擎：</b>${esc(si.engine)}</div>
+    <div><b>数据库路径：</b><code>${esc(si.db_path)}</code></div>
+    <div><b>凭据加密：</b>${esc(si.cipher)}（SSH 凭据与 AI API Key 加密存储）</div>
+    <div><b>密钥来源：</b><code>${esc(si.key_source)}</code></div>
+  `;
+}
+
+async function saveSyslogConfig(restartNow) {
+  const payload = {
+    restart_now: restartNow,
+    syslog_config: {
+      bind_addr: document.getElementById('c-bind').value.trim() || '0.0.0.0',
+      enable_udp: document.getElementById('c-en-udp').checked,
+      udp_port: parseInt(document.getElementById('c-udp-port').value, 10) || 514,
+      enable_tcp: document.getElementById('c-en-tcp').checked,
+      tcp_port: parseInt(document.getElementById('c-tcp-port').value, 10) || 514,
+      auto_start: document.getElementById('c-auto-start').checked,
+      archive_to_file: document.getElementById('c-archive').checked,
+      archive_dir: document.getElementById('c-arch-dir').value.trim(),
+      retention_days: parseInt(document.getElementById('c-ret-days').value, 10) || 30,
+      max_logs: parseInt(document.getElementById('c-max-logs').value, 10) || 200000,
+      ssh_timeout_sec: 15
+    }
+  };
+  const res = await fetch('/api/settings', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload) });
+  const d = await res.json();
+  showMsg('cfg-msg', !!d.ok, d.ok ? (restartNow ? '配置已保存并重启 514 服务' : '配置已保存') : (d.error || '保存失败'));
+  await loadState();
+}
+
+async function purgeOldLogs() {
+  if (!confirm('确认按当前保留天数与最大条数清理过期日志？')) return;
+  const res = await fetch('/api/logs/purge', { method:'POST', headers:{'Content-Type':'application/json'}, body:'{}' });
+  const d = await res.json();
+  showMsg('cfg-msg', !!d.ok, d.ok ? `清理完成，共删除 ${d.deleted} 条过期日志` : (d.error || '清理失败'));
+  await loadState();
+}
+
+async function saveAIConfig() {
+  const payload = {
+    enabled: document.getElementById('ai-enabled').checked,
+    base_url: document.getElementById('ai-base-url').value.trim(),
+    model: document.getElementById('ai-model').value.trim(),
+    api_key: document.getElementById('ai-api-key').value.trim(),
+    timeout_sec: parseInt(document.getElementById('ai-timeout').value, 10) || 90,
+    extra_prompt: document.getElementById('ai-extra-prompt').value.trim()
+  };
+  const res = await fetch('/api/ai/config', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload) });
+  const d = await res.json();
+  showMsg('ai-cfg-msg', !!d.ok, d.ok ? 'AI 配置已加密保存' : (d.error || '保存失败'));
+  if (d.ok) await loadState();
+}
+
+async function clearAIApiKey() {
+  if (!confirm('确认清除已保存的 AI API Key？')) return;
+  const payload = {
+    enabled: document.getElementById('ai-enabled').checked,
+    base_url: document.getElementById('ai-base-url').value.trim(),
+    model: document.getElementById('ai-model').value.trim(),
+    clear_api_key: true,
+    timeout_sec: parseInt(document.getElementById('ai-timeout').value, 10) || 90,
+    extra_prompt: document.getElementById('ai-extra-prompt').value.trim()
+  };
+  const res = await fetch('/api/ai/config', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload) });
+  const d = await res.json();
+  showMsg('ai-cfg-msg', !!d.ok, d.ok ? '已清除 AI API Key' : (d.error || '操作失败'));
+  if (d.ok) await loadState();
+}
+
+async function testAIConnection() {
+  showMsg('ai-cfg-msg', true, '正在测试 AI 接口连通性...');
+  const res = await fetch('/api/ai/test', {
+    method:'POST', headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({
+      base_url: document.getElementById('ai-base-url').value.trim(),
+      model: document.getElementById('ai-model').value.trim(),
+      api_key: document.getElementById('ai-api-key').value.trim(),
+      timeout_sec: parseInt(document.getElementById('ai-timeout').value, 10) || 30
+    })
+  });
+  const d = await res.json();
+  showMsg('ai-cfg-msg', !!d.ok, d.ok ? `连接成功（${d.duration_ms}ms，返回：${d.reply}）` : ('连接失败：' + (d.error || '未知错误')));
+}
+
+async function shutdownApp() {
+  if (!confirm('确认退出 aiLogs 智能日志服务？（退出后本地 514 端口监听将停止）')) return;
+  try { await fetch('/api/shutdown', { method:'POST' }); } catch (e) {}
+}
+
+loadState();
+loadArchives();
+</script>
+</body>
+</html>

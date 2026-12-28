@@ -6,7 +6,7 @@
 *.test
 *.out
 build/bin/
-dist/
+/dist/
 
 # Runtime database & sensitive keys (DO NOT COMMIT)
 *.db
