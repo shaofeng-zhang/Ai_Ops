@@ -36,23 +36,27 @@
 - [Wails v2 CLI](https://wails.io/docs/gettingstarted/installation)
 - Windows 10/11（运行需 Microsoft Edge WebView2 Runtime，支持离线部署）
 
-### Windows amd64 编译
+### Windows（amd64 / aarch64）编译
 
-直接运行根目录构建脚本：
+直接运行根目录构建脚本（默认 `windows/amd64`）：
 
 ```bat
 build_windows.bat
 ```
 
-或手动执行：
+或手动执行（支持 `windows/amd64` 与 `windows/arm64` / aarch64）：
 
 ```bash
 go mod tidy
 set CGO_ENABLED=0
 wails build -clean -platform windows/amd64 -ldflags "-s -w"
+wails build -clean -platform windows/arm64 -ldflags "-s -w"
 ```
 
-编译产物位于 `build\bin\数普智能巡检服务.exe`。
+预编译产物位于 `release/` 目录：
+- `release/Supool-AiOps-windows-amd64.zip`（Windows x86_64）
+- `release/Supool-AiOps-windows-aarch64.zip`（Windows ARM64 / aarch64）
+- `release/SHA256SUMS.txt`（SHA256 校验值）
 
 ### 启动参数与环境变量
 
