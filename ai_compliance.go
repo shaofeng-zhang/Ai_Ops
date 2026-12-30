@@ -59,7 +59,7 @@ type AIComplianceReview struct {
 	HostFilter   string         `json:"host_filter"`
 	DomainFilter string         `json:"domain_filter"`
 	Mode         string         `json:"mode"`  // llm | offline
-	Model        string         `json:"model"` // 模型名或 离线等保三级专家引擎
+	Model        string         `json:"model"` // 模型名或 离线等保合规专家引擎（GB/T 22239-2019）
 	RiskLevel    string         `json:"risk_level"`
 	Summary      string         `json:"summary"`
 	Items        []AIAdviceItem `json:"items"`
@@ -292,8 +292,221 @@ type complianceKnowledge struct {
 }
 
 var complianceKnowledgeBase = map[string]complianceKnowledge{
+	// ===== 等保合规执行标准 GB/T 22239-2019 重点条目知识库 =====
+	"1.1": {
+		RiskAnalysis: "不同用户名共用同一 UID 违反 GB/T 22239-2019「身份鉴别」唯一标识要求，审计日志无法精准追溯到具体操作人。",
+		FixSteps:     "1. 核对共用 UID 账户的业务归属；2. 使用 usermod -u 为重复账户分配唯一 UID；3. 同步修正其主目录与文件属主。",
+		FixCommand:   "usermod -u <新UID> <username>",
+		RollbackHint: "变更前备份 /etc/passwd，必要时使用原 UID 恢复。",
+	},
+	"1.2": {
+		RiskAnalysis: "未启用或配置不足的密码复杂度策略易导致弱口令产生，违反 GB/T 22239-2019「身份鉴别」口令复杂度基线。",
+		FixSteps:     "1. 安装并确认 PAM 引用 pam_pwquality.so；2. 在 /etc/security/pwquality.conf.d/99-gb22239.conf 设置 minlen=8 与 minclass=3；3. 验证修改密码时复杂度生效。",
+		FixCommand:   "mkdir -p /etc/security/pwquality.conf.d && printf '%s\\n' 'minlen = 8' 'minclass = 3' > /etc/security/pwquality.conf.d/99-gb22239.conf",
+		RollbackHint: "删除 /etc/security/pwquality.conf.d/99-gb22239.conf 即可恢复默认策略。",
+	},
+	"1.3": {
+		RiskAnalysis: "口令最长使用期限超过 90 天或未限制，违反 GB/T 22239-2019 定期更换口令要求，增加凭据泄露后被长期滥用风险。",
+		FixSteps:     "1. 在 /etc/login.defs 设置 PASS_MAX_DAYS 90；2. 对存量可登录人工账户执行 chage -M 90；3. 排除非交互服务账号避免业务中断。",
+		FixCommand:   "sed -i 's/^[[:space:]]*PASS_MAX_DAYS.*/PASS_MAX_DAYS   90/' /etc/login.defs && chage -M 90 <username>",
+		RollbackHint: "如特定自动化账号需免过期，可执行 chage -M 99999 <service_user>。",
+	},
+	"1.6": {
+		RiskAnalysis: "未禁止近期口令重复使用，用户在口令过期后可反复切回旧密码，削弱定期改密机制的有效性。",
+		FixSteps:     "1. 备份 /etc/pam.d/common-password 或 system-auth；2. 在 pam_pwhistory.so 或 pam_unix.so 添加 remember=5；3. 保留当前会话验证 passwd 正常。",
+		FixCommand:   "# 在 /etc/pam.d/ 对应密码策略文件中配置 pam_pwhistory.so remember=5",
+		RollbackHint: "操作前备份 /etc/pam.d/ 文件，异常时立即覆盖恢复。",
+	},
+	"1.7": {
+		RiskAnalysis: "存在空口令账户严重违反 GB/T 22239-2019「身份鉴别」核心要求，攻击者可无需认证直接登录主机。",
+		FixSteps:     "1. 立即核查空口令账户来源；2. 对非必要账户执行 passwd -l 锁定；3. 对保留账户强制设置高强度口令。",
+		FixCommand:   "passwd -l <username>   # 或 passwd <username> 设置强口令",
+		RollbackHint: "如需恢复账号登录，可执行 passwd -u <username> 解锁。",
+	},
+	"1.8": {
+		RiskAnalysis: "账户口令命中弱口令字典，极易被暴力破解或撞库攻破。",
+		FixSteps:     "1. 立即通知账户持有人强制修改为 ≥8 位且含至少 3 类字符的强口令；2. 复查近期登录日志排查异常登录。",
+		FixCommand:   "passwd <username> && chage -d 0 <username>",
+		RollbackHint: "强口令修改无需回滚，确保变更同步至密码库/堡垒机。",
+	},
+	"1.9": {
+		RiskAnalysis: "存在除 root 外的 UID=0 超级特权账号，违反 GB/T 22239-2019 唯一特权标识与最小权限原则。",
+		FixSteps:     "1. 核查非 root 的 UID=0 账户用途；2. 锁定或删除非法账户，或改为普通 UID 并通过 sudo 精细授权。",
+		FixCommand:   "usermod -L <username> && chage -E 0 <username>",
+		RollbackHint: "操作前备份 /etc/passwd 与 /etc/shadow，必要时按备份还原。",
+	},
+	"1.10": {
+		RiskAnalysis: "未配置登录失败锁定（pam_faillock/pam_tally2），系统易遭受口令暴力破解攻击。",
+		FixSteps:     "1. 备份 /etc/pam.d/ 相关认证文件；2. 配置连续失败 5 次锁定 300 秒（deny=5 unlock_time=300）；3. 保持当前会话另开终端验证登录。",
+		FixCommand:   "# 配置 /etc/security/faillock.conf (deny=5, unlock_time=300) 并在 PAM 中启用 pam_faillock.so",
+		RollbackHint: "切勿关闭当前 SSH 窗口，如锁定策略异常可用 faillock --user <u > --reset 解锁并恢复 PAM 备份。",
+	},
+	"1.11": {
+		RiskAnalysis: "未配置登录连接超时自动退出（TMOUT 与 SSH ClientAlive），无人值守终端存在被接管风险。",
+		FixSteps:     "1. 在 /etc/profile.d/tmout.sh 配置 export TMOUT=600；2. 在 /etc/ssh/sshd_config 配置 ClientAliveInterval 300 与 ClientAliveCountMax 2；3. sshd -t 验证后重载 sshd。",
+		FixCommand:   "printf '%s\\n' 'export TMOUT=600' 'readonly TMOUT' > /etc/profile.d/tmout.sh && sshd -t && systemctl reload sshd",
+		RollbackHint: "如长连接交互任务受影响，可调大超时值或移除 /etc/profile.d/tmout.sh。",
+	},
+	"1.12": {
+		RiskAnalysis: "远程管理缺少加密保护或存在 Telnet/rlogin/rsh/VNC 明文监听，违反 GB/T 22239-2019 鉴别信息防窃听要求。",
+		FixSteps:     "1. 确保 OpenSSH 服务正常运行；2. 停用并卸载 Telnet/rsh/rlogin/rexec/VNC 等明文远程管理服务。",
+		FixCommand:   "systemctl enable --now sshd && systemctl disable --now telnet.socket rsh.socket 2>/dev/null || true",
+		RollbackHint: "确认替代加密通道可用后再停用遗留明文通道。",
+	},
+	"1.13": {
+		RiskAnalysis: "系统存在 Telnet/rlogin/rsh/tftp 等明文服务程序、配置或客户端，存在明文凭据泄露风险。",
+		FixSteps:     "1. 停止对应服务并禁用 xinetd/inetd 项；2. 使用包管理器卸载明文服务端与客户端软件包。",
+		FixCommand:   "systemctl disable --now telnet.socket tftp.socket 2>/dev/null || true",
+		RollbackHint: "如有特殊遗留设备调试需求，请通过受控跳板机临时处理。",
+	},
+	"1.14": {
+		RiskAnalysis: "远程运维管理仅依赖单因素口令鉴别，未满足 GB/T 22239-2019 对重要管理登录采用两种及以上组合鉴别技术的要求。",
+		FixSteps:     "1. 规划通过堡垒机/统一身份认证平台启用口令+动态令牌(OTP)/UKey 双因素登录；2. 或在主机侧接入 pam_google_authenticator/pam_u2f 并配置 SSH AuthenticationMethods。",
+		FixCommand:   "# 推荐通过堡垒机强制双因素认证，或在主机侧部署 pam_google_authenticator + AuthenticationMethods publickey,keyboard-interactive",
+		RollbackHint: "启用前务必保留应急维护会话并预留备用验证码。",
+	},
+	"1.15": {
+		RiskAnalysis: "SSH 加密套件包含弱算法或未显式收紧，存在降级攻击与已知密码学漏洞风险。",
+		FixSteps:     "1. 备份 /etc/ssh/sshd_config；2. 显式配置强 Ciphers/MACs/KexAlgorithms（禁用 CBC/3DES/RC4/SHA1/MD5/group1）；3. 执行 sshd -t 验证后重载 sshd。",
+		FixCommand:   "# 在 /etc/ssh/sshd_config.d/99-crypto.conf 配置 AES-GCM/ChaCha20、hmac-sha2、curve25519 等强套件后 sshd -t && systemctl reload sshd",
+		RollbackHint: "验证旧版运维客户端兼容性，如无法协商可移除新 drop-in 配置并 reload sshd。",
+	},
+	"1.16": {
+		RiskAnalysis: "允许 root 直接通过 SSH 远程登录极易成为暴力破解重点目标，且不利于操作责任追溯。",
+		FixSteps:     "1. 确认已配置具备 sudo 权限的普通运维账号（如 sysadmin）；2. 在 /etc/ssh/sshd_config 设置 PermitRootLogin no；3. 执行 sshd -t && systemctl reload sshd 并新开窗口验证。",
+		FixCommand:   "sed -i 's/^#*PermitRootLogin.*/PermitRootLogin no/' /etc/ssh/sshd_config && sshd -t && systemctl reload sshd",
+		RollbackHint: "保持当前 SSH 会话不断开，验证新连接失败时立即还原 sshd_config 并 reload。",
+	},
+	"2.2": {
+		RiskAnalysis: "系统内置默认账户具备可登录 Shell 或空口令会扩大攻击面，违反 GB/T 22239-2019「访问控制」默认账户处理要求。",
+		FixSteps:     "1. 核对告警默认账户无交互式登录需求；2. 将其 Shell 改为 /sbin/nologin 并锁定口令。",
+		FixCommand:   "usermod -s /sbin/nologin <username> && passwd -l <username>",
+		RollbackHint: "如遇依赖服务异常，可用 usermod -s /bin/bash <username> 恢复原 Shell。",
+	},
+	"2.6": {
+		RiskAnalysis: "未通过 pam_wheel.so 限制 su 使用范围，任意普通用户知晓 root 口令即可提权。",
+		FixSteps:     "1. 确认运维账号已加入 wheel 或 sudo 组；2. 在 /etc/pam.d/su 中启用 auth required pam_wheel.so use_uid。",
+		FixCommand:   "sed -i 's/^#[[:space:]]*\\(auth[[:space:]]*required[[:space:]]*pam_wheel\\.so.*\\)/\\1/' /etc/pam.d/su",
+		RollbackHint: "保留当前 root/sudo 会话测试 su 切换，异常时还原 /etc/pam.d/su 备份。",
+	},
+	"2.8": {
+		RiskAnalysis: "默认 umask 过于宽松（如 022）会导致新建文件对同组或其他用户可读，增加敏感信息泄露风险。",
+		FixSteps:     "1. 在 /etc/login.defs 设置 UMASK 027；2. 在 /etc/profile.d/umask.sh 设置 umask 027；3. 核查应用共享目录权限不受影响。",
+		FixCommand:   "sed -i 's/^[[:space:]]*UMASK.*/UMASK           027/' /etc/login.defs && echo 'umask 027' > /etc/profile.d/umask.sh",
+		RollbackHint: "如应用出现文件权限不足，可恢复 UMASK 022 并细化目录 ACL。",
+	},
+	"2.10": {
+		RiskAnalysis: "关键系统凭据或授权文件权限过宽可能导致非特权用户读取密码哈希或篡改安全配置。",
+		FixSteps:     "1. 收紧 /etc/passwd、/etc/shadow、/etc/group、/etc/gshadow、/etc/sudoers、sshd_config、auditd.conf 与 grub.cfg 权限；2. 核验属主为 root。",
+		FixCommand:   "chmod 644 /etc/passwd /etc/group /etc/login.defs && chmod 600 /etc/shadow /etc/gshadow /etc/ssh/sshd_config && chmod 440 /etc/sudoers",
+		RollbackHint: "修改前使用 stat 记录原权限，异常时按原值恢复。",
+	},
+	"2.11": {
+		RiskAnalysis: "未启用 SELinux/AppArmor/KySec 等强制访问控制（MAC）机制，访问控制仅依赖传统 DAC，无法有效遏制进程越权。",
+		FixSteps:     "1. 评估业务与 MAC 策略兼容性；2. 先切换至 permissive/complain 模式收集告警并生成策略；3. 切换至 enforcing 强制模式。",
+		FixCommand:   "# RHEL/CentOS/Rocky: 在 /etc/selinux/config 设置 SELINUX=enforcing；Ubuntu/Debian: systemctl enable --now apparmor",
+		RollbackHint: "如业务被策略拦截，可临时执行 setenforce 0（SELinux）或 aa-complain（AppArmor）排查。",
+	},
+	"2.12": {
+		RiskAnalysis: "SELinux 或 AppArmor 未处于强制模式或未加载有效策略 profile，强制访问控制未实际生效。",
+		FixSteps:     "1. 检查当前 SELinux/AppArmor 状态与日志；2. 修复策略拒绝项后启用 enforcing 模式并加载 profile。",
+		FixCommand:   "setenforce 1   # 或检查 /etc/selinux/config 与 aa-status",
+		RollbackHint: "若影响核心业务进程，临时 setenforce 0 并结合 audit2allow 放行必要规则。",
+	},
+	"3.1": {
+		RiskAnalysis: "内核审计未启用或无有效审计规则，无法对重要用户行为和安全事件留存可追溯记录，违反 GB/T 22239-2019「安全审计」核心要求。",
+		FixSteps:     "1. 启动 auditd 并设置开机自启；2. 在 /etc/audit/rules.d/ 配置账户、sudoers、SSH 及文件删除审计规则；3. 执行 augenrules --load 加载并验证。",
+		FixCommand:   "systemctl enable --now auditd && augenrules --load && auditctl -l",
+		RollbackHint: "若审计日志增长过快，可调整 /etc/audit/auditd.conf 轮转大小与保留份数。",
+	},
+	"3.2": {
+		RiskAnalysis: "auditd 服务未运行或未设置开机自启，系统重启后将丢失内核级安全审计能力。",
+		FixSteps:     "1. 检查 /var/log/audit 磁盘空间；2. 执行 systemctl enable --now auditd；3. 验证状态为 active 且 enabled。",
+		FixCommand:   "systemctl enable --now auditd && systemctl status auditd --no-pager",
+		RollbackHint: "可通过 auditd.conf 控制 max_log_file 与 num_logs 避免占满磁盘。",
+	},
+	"3.3": {
+		RiskAnalysis: "rsyslog 或 syslog-ng 未运行/未自启，系统日志可能仅留存于内存 journald 中，重启后丢失或无法外发集中存储。",
+		FixSteps:     "1. 确认已安装 rsyslog 或 syslog-ng；2. 启用并设置开机自启；3. 检查 /var/log 日志正常落盘。",
+		FixCommand:   "systemctl enable --now rsyslog || systemctl enable --now syslog-ng",
+		RollbackHint: "按需通过 logrotate 控制本地日志文件轮转与压缩。",
+	},
+	"3.9": {
+		RiskAnalysis: "审计规则未启用 -e 2 不可变模式或内核禁用审计，特权账户可任意停止审计或清空规则以逃避追溯。",
+		FixSteps:     "1. 确认内核引导参数不含 audit=0；2. 完善全部审计规则并测试无误后，在最后一条规则文件末尾添加 -e 2；3. 执行 augenrules --load。",
+		FixCommand:   "echo '-e 2' > /etc/audit/rules.d/99-finalize.rules && augenrules --load",
+		RollbackHint: "注意：-e 2 生效后本次启动周期内不可再动态修改审计规则，调整需删除该行并重启主机。",
+	},
+	"3.10": {
+		RiskAnalysis: "缺少对账户文件、sudoers、sshd_config、pam.d 及文件删除系统调用的审计规则，无法追溯关键变更与恶意破坏行为。",
+		FixSteps:     "1. 在 /etc/audit/rules.d/99-gb22239.rules 写入关键文件监控与 unlink/rename 规则；2. 执行 augenrules --load 并用 auditctl -l 确认。",
+		FixCommand:   "augenrules --load && auditctl -l",
+		RollbackHint: "删除 /etc/audit/rules.d/99-gb22239.rules 并重新加载即可回退。",
+	},
+	"4.4": {
+		RiskAnalysis: "FTP/Telnet/SMB/RPC/Docker API/数据库/缓存等高危端口监听于 0.0.0.0/:: 对外暴露，极易引发未授权访问与横向渗透。",
+		FixSteps:     "1. 将数据库、缓存等组件监听地址收紧至 127.0.0.1 或内网业务 IP；2. 禁用未加密 Docker 2375 端口；3. 配置主机防火墙源 IP 白名单。",
+		FixCommand:   "# 修改对应组件 bind-address 并配置 firewalld/ufw 源地址白名单",
+		RollbackHint: "变更前备份中间件配置文件，重启后验证上游应用连通性。",
+	},
+	"4.5": {
+		RiskAnalysis: "管理终端 SSH 未限制允许登录账户或接入来源地址，任何可达 IP 均可尝试登录管理端口。",
+		FixSteps:     "1. 在 /etc/ssh/sshd_config 配置 AllowUsers/AllowGroups 或 Match Address 限定运维跳板机网段；2. 配合防火墙限定 22 端口源 IP。",
+		FixCommand:   "# 在 /etc/ssh/sshd_config 添加 AllowUsers sysadmin@10.0.0.0/8 后 sshd -t && systemctl reload sshd",
+		RollbackHint: "保持当前 SSH 会话不断开并新开终端测试，失败时立即撤销配置。",
+	},
+	"4.6": {
+		RiskAnalysis: "主机防火墙未启用或入站默认策略非拒绝模式，缺乏主机侧网络边界最小放行保护。",
+		FixSteps:     "1. 先盘点并放行 SSH(22) 及全部必需业务端口；2. 启用 firewalld/ufw/nftables 并确认默认入站拒绝；3. 逐项验证业务访问。",
+		FixCommand:   "systemctl enable --now firewalld && firewall-cmd --permanent --add-service=ssh && firewall-cmd --reload",
+		RollbackHint: "若误阻断业务，立即放行对应端口或临时停用防火墙恢复。",
+	},
+	"5.1": {
+		RiskAnalysis: "主机未部署或未运行防恶意代码软件，无法满足 GB/T 22239-2019「恶意代码防范」要求，存在木马/挖矿/勒索病毒植入风险。",
+		FixSteps:     "1. 按单位安全架构部署统一 EDR/主机安全防病毒客户端或 ClamAV；2. 启用常驻防护并纳入定期病毒库更新。",
+		FixCommand:   "# 部署单位指定防恶意代码软件或安装 clamav/clamd 并启用 freshclam 更新",
+		RollbackHint: "如扫描对业务 I/O 造成压力，可配置业务数据目录白名单与错峰扫描窗口。",
+	},
+	"6.1": {
+		RiskAnalysis: "部分关键内核安全参数未达基线（IP 转发/重定向/源路由/SYN Cookie/ASLR/ptrace 等），扩大网络与内存利用攻击面。",
+		FixSteps:     "1. 确认主机非路由/容器网关（若是容器宿主机请保留 ip_forward=1）；2. 写入 /etc/sysctl.d/99-gb22239.conf；3. 执行 sysctl --system 使配置生效。",
+		FixCommand:   "sysctl --system",
+		RollbackHint: "删除 /etc/sysctl.d/99-gb22239.conf 并重新执行 sysctl --system 即可回退。",
+	},
+	"6.4": {
+		RiskAnalysis: "非路由主机开启 IPv4/IPv6 转发可能导致主机被用作流量跳板绕过网络隔离。",
+		FixSteps:     "1. 确认主机不承担 Docker/K8s/网关转发职责；2. 设置 net.ipv4.ip_forward=0 与 net.ipv6.conf.all.forwarding=0 并持久化。",
+		FixCommand:   "sysctl -w net.ipv4.ip_forward=0 && sysctl -w net.ipv6.conf.all.forwarding=0",
+		RollbackHint: "若导致容器网络异常，立即执行 sysctl -w net.ipv4.ip_forward=1 恢复。",
+	},
+	"6.11": {
+		RiskAnalysis: "GRUB 引导配置文件权限过宽或未启用 audit=1，可能被非特权用户读取引导口令哈希或漏记早期启动审计事件。",
+		FixSteps:     "1. 将 grub.cfg 权限收紧为 600；2. 在 /etc/default/grub 的 GRUB_CMDLINE_LINUX 添加 audit=1 并更新 grub 配置。",
+		FixCommand:   "chmod 600 /boot/grub2/grub.cfg /boot/grub/grub.cfg 2>/dev/null || true",
+		RollbackHint: "修改 /etc/default/grub 前请备份，重建 grub.cfg 后确认引导项完整。",
+	},
+	"7.1": {
+		RiskAnalysis: "系统长时间未更新安全补丁或新内核尚未重启生效，存在已知高危漏洞被利用风险。",
+		FixSteps:     "1. 在测试环境验证安全补丁兼容性；2. 维护窗口内执行系统安全更新；3. 若更新了内核则按计划重启生效。",
+		FixCommand:   "# RHEL/Rocky/openEuler: dnf update --security -y；Ubuntu/Debian: apt-get update && apt-get upgrade -y",
+		RollbackHint: "更新前对虚拟机打快照或备份关键配置，出现异常时回滚快照/降级软件包。",
+	},
+	"9.2": {
+		RiskAnalysis: "sudoers 中存在宽泛全权限或免密提权规则，违背 GB/T 22239-2019 特权最小化原则。",
+		FixSteps:     "1. 使用 visudo 审查 /etc/sudoers 及 /etc/sudoers.d/；2. 取消非必要免密并按运维角色收紧到具体命令白名单。",
+		FixCommand:   "visudo -c && grep -rnE 'NOPASSWD|ALL=\\(ALL' /etc/sudoers /etc/sudoers.d/",
+		RollbackHint: "修改前备份对应 sudoers 文件，务必通过 visudo -c 校验语法。",
+	},
+	"9.4": {
+		RiskAnalysis: "root 可直接远程登录或存在通用命名特权账号，易引发多人共用账号、审计责任不清问题。",
+		FixSteps:     "1. 确认普通运维账号+sudo 可用后设置 PermitRootLogin no；2. 排查 admin/operator/dba 等通用账号并改为实名账号。",
+		FixCommand:   "sed -i 's/^#*PermitRootLogin.*/PermitRootLogin no/' /etc/ssh/sshd_config && sshd -t && systemctl reload sshd",
+		RollbackHint: "保留当前有效 SSH 会话验证新连接，失败时立即回滚 sshd_config。",
+	},
+
+	// ===== 兼容旧批次历史编号（S01 ~ S15） =====
 	"S01": {
-		RiskAnalysis: "存在空口令账号违反等保三级「身份鉴别」核心条款，攻击者可直接免密登录系统获取控制权。",
+		RiskAnalysis: "存在空口令账号违反 GB/T 22239-2019「身份鉴别」核心条款，攻击者可直接免密登录系统获取控制权。",
 		FixSteps:     "1. 核对空口令账号是否为业务必需；2. 对非必要账号立即锁定密码；3. 对保留账号强制设置高强度复杂口令。",
 		FixCommand:   "passwd -l <username>   # 或 passwd <username> 设置强口令",
 		RollbackHint: "如需恢复账号登录，可执行 passwd -u <username> 解锁。",
@@ -305,7 +518,7 @@ var complianceKnowledgeBase = map[string]complianceKnowledge{
 		RollbackHint: "如遇依赖服务异常，可用 usermod -s /bin/bash <username> 恢复原 Shell。",
 	},
 	"S03": {
-		RiskAnalysis: "存在除 root 外的 UID=0 超级特权账号，违反等保三级最小权限与三权分立原则，难以审计溯源。",
+		RiskAnalysis: "存在除 root 外的 UID=0 超级特权账号，违反 GB/T 22239-2019 最小权限与三权分立原则，难以审计溯源。",
 		FixSteps:     "1. 排查 UID=0 非 root 账号来源及用途；2. 停用或删除非法账号，或改为普通 UID 并通过 sudo 精细授权。",
 		FixCommand:   "usermod -L <username> && chage -E 0 <username>",
 		RollbackHint: "操作前请备份 /etc/passwd 与 /etc/shadow，必要时按备份还原。",
@@ -329,7 +542,7 @@ var complianceKnowledgeBase = map[string]complianceKnowledge{
 		RollbackHint: "若应用出现新文件权限不足，可按需改回 UMASK 022 并调整目录 ACL。",
 	},
 	"S04": {
-		RiskAnalysis: "允许 root 直接通过 SSH 远程登录极易成为暴力破解重点目标，违反等保三级身份鉴别要求。",
+		RiskAnalysis: "允许 root 直接通过 SSH 远程登录极易成为暴力破解重点目标，违反 GB/T 22239-2019 身份鉴别要求。",
 		FixSteps:     "1. 确认已存在可用普通运维账号且具备 sudo 权限；2. 在 /etc/ssh/sshd_config 设置 PermitRootLogin no 或 prohibit-password；3. 使用 sshd -t 校验后重载服务，保留当前会话验证新连接。",
 		FixCommand:   "sed -i 's/^#*PermitRootLogin.*/PermitRootLogin prohibit-password/' /etc/ssh/sshd_config && sshd -t && systemctl reload sshd",
 		RollbackHint: "保留原 SSH 会话窗口，如新连接失败立即还原 /etc/ssh/sshd_config 备份并 reload sshd。",
@@ -341,13 +554,13 @@ var complianceKnowledgeBase = map[string]complianceKnowledge{
 		RollbackHint: "该项无回退必要；如配置语法异常请回退备份的 /etc/ssh/sshd_config。",
 	},
 	"S06": {
-		RiskAnalysis: "未配置 SSH 空闲会话超时，运维终端长时间无人值守可能被旁路接管，不符合等保三级登录连接超时要求。",
+		RiskAnalysis: "未配置 SSH 空闲会话超时，运维终端长时间无人值守可能被旁路接管，不符合 GB/T 22239-2019 登录连接超时要求。",
 		FixSteps:     "1. 在 /etc/ssh/sshd_config 配置 ClientAliveInterval 300 与 ClientAliveCountMax 2；2. sshd -t 验证后重载 sshd。",
 		FixCommand:   "(grep -q '^ClientAliveInterval' /etc/ssh/sshd_config && sed -i 's/^ClientAliveInterval.*/ClientAliveInterval 300/' /etc/ssh/sshd_config || echo 'ClientAliveInterval 300' >> /etc/ssh/sshd_config) && (grep -q '^ClientAliveCountMax' /etc/ssh/sshd_config && sed -i 's/^ClientAliveCountMax.*/ClientAliveCountMax 2/' /etc/ssh/sshd_config || echo 'ClientAliveCountMax 2' >> /etc/ssh/sshd_config) && sshd -t && systemctl reload sshd",
 		RollbackHint: "如长连接脚本受影响，可适当调大 ClientAliveInterval（如 600）并 reload sshd。",
 	},
 	"S07": {
-		RiskAnalysis: "口令有效期过长或无限制会增加弱口令与历史密码泄露风险，等保三级要求定期更换口令（建议 90 天）。",
+		RiskAnalysis: "口令有效期过长或无限制会增加弱口令与历史密码泄露风险，GB/T 22239-2019 要求定期更换口令（建议 90 天）。",
 		FixSteps:     "1. 在 /etc/login.defs 中设置 PASS_MAX_DAYS 90、PASS_MIN_LEN 8、PASS_WARN_AGE 7；2. 对存量账号按需执行 chage -M 90。",
 		FixCommand:   "sed -i 's/^PASS_MAX_DAYS.*/PASS_MAX_DAYS 90/' /etc/login.defs",
 		RollbackHint: "如有服务账号不希望到期锁定，可对其单独执行 chage -M 99999 <service_user>。",
@@ -359,13 +572,13 @@ var complianceKnowledgeBase = map[string]complianceKnowledge{
 		RollbackHint: "若误阻断业务，立即放行对应端口或临时执行 systemctl stop firewalld 恢复。",
 	},
 	"S09": {
-		RiskAnalysis: "auditd 或 systemd-journald 未正常运行会导致安全事件无法留存审计证据，违反等保三级「安全审计」要求。",
+		RiskAnalysis: "auditd 或 systemd-journald 未正常运行会导致安全事件无法留存审计证据，违反 GB/T 22239-2019「安全审计」要求。",
 		FixSteps:     "1. 检查 /var/log 磁盘空间；2. 启用并启动 auditd 与 systemd-journald；3. 核验服务状态。",
 		FixCommand:   "systemctl enable --now auditd systemd-journald && systemctl is-active auditd systemd-journald",
 		RollbackHint: "如磁盘 I/O 压力大，可通过 /etc/audit/auditd.conf 调整日志轮转大小与数量。",
 	},
 	"S09B": {
-		RiskAnalysis: "auditd 规则数为 0 意味着内核级安全审计未覆盖关键文件变更与特权操作，无法满足等保三级审计细粒度要求。",
+		RiskAnalysis: "auditd 规则数为 0 意味着内核级安全审计未覆盖关键文件变更与特权操作，无法满足 GB/T 22239-2019 审计细粒度要求。",
 		FixSteps:     "1. 在 /etc/audit/rules.d/hardening.rules 中添加 /etc/passwd、/etc/shadow、/etc/sudoers、删除操作等监控规则；2. 执行 augenrules --load 加载规则。",
 		FixCommand:   "printf '%s\\n' '-w /etc/passwd -p wa -k identity' '-w /etc/shadow -p wa -k identity' '-w /etc/sudoers -p wa -k scope' > /etc/audit/rules.d/99-aiops.rules && augenrules --load && auditctl -l",
 		RollbackHint: "删除 /etc/audit/rules.d/99-aiops.rules 并重新执行 augenrules --load 即可回退。",
@@ -411,9 +624,10 @@ func buildOfflineAdviceItem(hostLabel, hostKey string, c CheckItem) AIAdviceItem
 	}
 	kb, ok := complianceKnowledgeBase[c.ID]
 	if !ok {
+		statusTxt := complianceStatusText(c)
 		kb = complianceKnowledge{
-			RiskAnalysis: fmt.Sprintf("检查项 %s（%s）处于 %s 状态，不符合等保三级「%s」基线要求。", c.ID, c.Title, c.Level, c.Domain),
-			FixSteps:     "1. 结合当前核查详情确认偏离原因；2. 在测试环境验证配置变更影响；3. 按整改建议执行加固并复测。",
+			RiskAnalysis: fmt.Sprintf("检查项 %s（%s）当前为「%s」状态，偏离等保合规执行标准 GB/T 22239-2019「%s」控制域基线要求。", c.ID, c.Title, statusTxt, c.Domain),
+			FixSteps:     "1. 结合当前核查详情确认偏离原因；2. 在测试环境验证配置变更影响；3. 按整改建议在维护窗口执行加固并复测。",
 			FixCommand:   c.Advice,
 			RollbackHint: "变更前备份原始配置文件，并在维护窗口内逐台验证。",
 		}
@@ -445,7 +659,8 @@ func buildOfflineAdviceItem(hostLabel, hostKey string, c CheckItem) AIAdviceItem
 
 func buildComplianceReviewMarkdown(rec AIComplianceReview) string {
 	var b strings.Builder
-	b.WriteString(fmt.Sprintf("# AI 合规评估与修改意见报告\n\n"))
+	b.WriteString("# AI 合规评估与修改意见报告（等保合规执行标准 GB/T 22239-2019）\n\n")
+	b.WriteString(fmt.Sprintf("- **执行标准**：等保合规执行标准 GB/T 22239-2019\n"))
 	b.WriteString(fmt.Sprintf("- **评估时间**：%s\n", rec.CreatedAt))
 	b.WriteString(fmt.Sprintf("- **评估引擎**：%s（%s）\n", rec.Model, rec.Mode))
 	b.WriteString(fmt.Sprintf("- **评估范围**：%s\n", rec.Scope))
@@ -453,7 +668,7 @@ func buildComplianceReviewMarkdown(rec AIComplianceReview) string {
 	b.WriteString("## 一、总体合规结论\n\n")
 	b.WriteString(rec.Summary + "\n\n")
 	if len(rec.Items) == 0 {
-		b.WriteString("## 二、逐项修改意见\n\n当前评估范围内未发现不合规项，建议保持定期合规复检。\n")
+		b.WriteString("## 二、逐项修改意见\n\n当前评估范围内未发现自动检测不合规项，建议保持定期合规复检并关注待人工确认项。\n")
 		return b.String()
 	}
 	b.WriteString("## 二、优先整改与修改意见\n\n")
@@ -477,7 +692,7 @@ func generateOfflineComplianceReview(run RunRecord, hostFilter, domainFilter, ch
 	start := time.Now()
 	var items []AIAdviceItem
 	hostCount := 0
-	critCnt, warnCnt, okCnt := 0, 0, 0
+	critCnt, warnCnt, okCnt, manualCnt, naCnt, nopermCnt := 0, 0, 0, 0, 0, 0
 	domainBad := map[string]int{}
 
 	for _, hr := range run.Results {
@@ -507,6 +722,12 @@ func generateOfflineComplianceReview(run RunRecord, hostFilter, domainFilter, ch
 				warnCnt++
 				domainBad[c.Domain]++
 				items = append(items, buildOfflineAdviceItem(hostLabel, hr.Key, c))
+			case "MANUAL":
+				manualCnt++
+			case "NA":
+				naCnt++
+			case "NOPERM":
+				nopermCnt++
 			}
 		}
 	}
@@ -545,17 +766,22 @@ func generateOfflineComplianceReview(run RunRecord, hostFilter, domainFilter, ch
 	}
 	scope := strings.Join(scopeParts, " · ")
 
+	extraStats := ""
+	if manualCnt > 0 || nopermCnt > 0 || naCnt > 0 {
+		extraStats = fmt.Sprintf("（另有待人工确认 %d 项、不适用 %d 项、无法检测 %d 项）", manualCnt, naCnt, nopermCnt)
+	}
+
 	var summary string
 	if critCnt == 0 && warnCnt == 0 {
-		summary = fmt.Sprintf("本次共评估 %d 台主机、%d 项合规指标，全部通过等保三级基线核查，整体合规状态良好。建议持续保持周期性基线巡检与变更复核。", hostCount, okCnt)
+		summary = fmt.Sprintf("本次共评估 %d 台主机、%d 项自动化合规指标，均符合等保合规执行标准 GB/T 22239-2019 基线要求%s。建议持续保持周期性基线巡检与变更复核。", hostCount, okCnt, extraStats)
 	} else {
 		var topDomains []string
 		for d, cnt := range domainBad {
 			topDomains = append(topDomains, fmt.Sprintf("%s(%d项)", d, cnt))
 		}
 		sort.Strings(topDomains)
-		summary = fmt.Sprintf("本次共评估 %d 台主机，发现严重不合规（CRIT）%d 项、警告不合规（WARN）%d 项、合规通过 %d 项；主要薄弱控制域集中在：%s。建议严格按照 P0→P1→P2 优先级在维护窗口内先备份配置、再通过「安全加固」模块逐步整改并复测。",
-			hostCount, critCnt, warnCnt, okCnt, strings.Join(topDomains, "、"))
+		summary = fmt.Sprintf("本次依据等保合规执行标准 GB/T 22239-2019 共评估 %d 台主机，发现高风险不合规（CRIT）%d 项、部分合规/中低风险不合规（WARN）%d 项、合规通过 %d 项%s；主要薄弱控制域集中在：%s。建议严格按照 P0→P1→P2 优先级在维护窗口内先备份配置、再通过「安全加固」模块逐步整改并复测。",
+			hostCount, critCnt, warnCnt, okCnt, extraStats, strings.Join(topDomains, "、"))
 	}
 
 	rec := AIComplianceReview{
@@ -566,7 +792,7 @@ func generateOfflineComplianceReview(run RunRecord, hostFilter, domainFilter, ch
 		HostFilter:   hostFilter,
 		DomainFilter: domainFilter,
 		Mode:         "offline",
-		Model:        "离线等保三级专家引擎",
+		Model:        "离线等保合规专家引擎（GB/T 22239-2019）",
 		RiskLevel:    riskLevel,
 		Summary:      summary,
 		Items:        items,
@@ -577,7 +803,7 @@ func generateOfflineComplianceReview(run RunRecord, hostFilter, domainFilter, ch
 }
 
 func buildLLMCompliancePrompt(base AIComplianceReview, extraPrompt string) (string, string) {
-	systemPrompt := `你是资深 Linux 系统安全与等保三级（GB/T 22239-2019）合规专家。
+	systemPrompt := `你是资深 Linux 系统安全与等保合规执行标准（GB/T 22239-2019）专家。
 请根据提供的巡检不合规清单，给出简洁、专业、可落地的合规评估结论和逐项修改意见。
 输出要求：
 1. 先给出总体风险评估结论（包含最紧迫的 2~3 个风险点与整体整改顺序建议）；
@@ -588,7 +814,7 @@ func buildLLMCompliancePrompt(base AIComplianceReview, extraPrompt string) (stri
 	}
 
 	var user bytes.Buffer
-	user.WriteString(fmt.Sprintf("评估范围：%s\n初步统计：%s\n\n以下是本次检测发现的不合规项清单：\n", base.Scope, base.Summary))
+	user.WriteString(fmt.Sprintf("执行标准：等保合规执行标准 GB/T 22239-2019\n评估范围：%s\n初步统计：%s\n\n以下是本次检测发现的不合规项清单：\n", base.Scope, base.Summary))
 	limit := len(base.Items)
 	if limit > 40 {
 		limit = 40
@@ -714,7 +940,7 @@ func (srv *Server) handleAICompliance(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if targetRun == nil {
-		writeJSON(w, http.StatusOK, map[string]any{"ok": false, "error": "尚无等保三级合规检测记录，请先执行一次「一键合规检测」"})
+		writeJSON(w, http.StatusOK, map[string]any{"ok": false, "error": "尚无等保合规执行标准GB/T 22239-2019检测记录，请先执行一次「一键合规检测」"})
 		return
 	}
 
@@ -739,7 +965,7 @@ func (srv *Server) handleAICompliance(w http.ResponseWriter, r *http.Request) {
 				writeJSON(w, http.StatusOK, map[string]any{"ok": false, "error": "调用大模型失败：" + err.Error()})
 				return
 			}
-			llmNote = "（外部大模型调用失败，已自动降级为离线等保专家引擎：" + err.Error() + "）"
+			llmNote = "（外部大模型调用失败，已自动降级为离线等保合规专家引擎（GB/T 22239-2019）：" + err.Error() + "）"
 			review.Summary += llmNote
 			review.Markdown = buildComplianceReviewMarkdown(review)
 		} else {

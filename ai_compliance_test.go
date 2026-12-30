@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -54,7 +56,7 @@ func TestAIConfigEncryptionAndComplianceReview(t *testing.T) {
 		t.Fatalf("decrypted API key mismatch: got %q", plainCfg.APIKey)
 	}
 
-	// 2. 验证离线合规评估及修改意见生成
+	// 2. 验证离线合规评估及修改意见生成（含 MANUAL/NA/NOPERM 不应误计为不合规项）
 	run := RunRecord{
 		ID:       "run_comp_1",
 		Time:     "2026-12-28 03:00:00",
@@ -65,9 +67,12 @@ func TestAIConfigEncryptionAndComplianceReview(t *testing.T) {
 				Name: "web-01",
 				IP:   "10.0.0.10",
 				Checks: []CheckItem{
-					{ID: "S04", Domain: "身份鉴别", Title: "SSH 禁止 root 登录", Level: "CRIT", Detail: "permitrootlogin=yes", Advice: "设置 PermitRootLogin no"},
-					{ID: "S09", Domain: "安全审计", Title: "审计与系统日志服务", Level: "WARN", Detail: "auditd=inactive, journald=active", Advice: "systemctl enable --now auditd systemd-journald"},
-					{ID: "S15", Domain: "集中管控", Title: "统一时钟同步", Level: "OK", Detail: "chronyd=active"},
+					{ID: "1.11", Domain: "身份鉴别", Title: "root远程登录限制", Level: "CRIT", RiskLevel: "高", RawStatus: "不合规", Detail: "PermitRootLogin=yes", Advice: "设置 PermitRootLogin prohibit-password"},
+					{ID: "3.2", Domain: "安全审计", Title: "auditd审计服务状态", Level: "WARN", RiskLevel: "高", RawStatus: "部分合规", Detail: "auditd=inactive", Advice: "systemctl enable --now auditd"},
+					{ID: "5.2", Domain: "恶意代码防范", Title: "木马/后门线索排查", Level: "MANUAL", RiskLevel: "高", RawStatus: "待人工确认", Detail: "待人工复核"},
+					{ID: "8.1", Domain: "数据安全与备份恢复", Title: "重要数据加密保护", Level: "NA", RiskLevel: "中", RawStatus: "不适用", Detail: "不适用"},
+					{ID: "9.2", Domain: "特权账号与运维安全", Title: "sudo NOPASSWD 配置", Level: "NOPERM", RiskLevel: "高", RawStatus: "无法检测", Detail: "非 root 无权读取"},
+					{ID: "6.5", Domain: "系统与内核安全", Title: "ASLR随机化开启", Level: "OK", RiskLevel: "中", RawStatus: "合规", Detail: "randomize_va_space=2"},
 				},
 			},
 		},
@@ -79,10 +84,19 @@ func TestAIConfigEncryptionAndComplianceReview(t *testing.T) {
 		t.Fatalf("expected HIGH risk level, got %s", offlineReview.RiskLevel)
 	}
 	if len(offlineReview.Items) != 2 {
-		t.Fatalf("expected 2 non-compliant items, got %d", len(offlineReview.Items))
+		t.Fatalf("expected 2 actionable non-compliant items (excluding MANUAL/NA/NOPERM), got %d", len(offlineReview.Items))
 	}
-	if offlineReview.Items[0].CheckID != "S04" || offlineReview.Items[0].Priority != "P0 紧急" {
-		t.Fatalf("expected CRIT S04 sorted first with P0 priority, got %+v", offlineReview.Items[0])
+	if offlineReview.Items[0].CheckID != "1.11" || offlineReview.Items[0].Priority != "P0 紧急" {
+		t.Fatalf("expected CRIT 1.11 sorted first with P0 priority, got %+v", offlineReview.Items[0])
+	}
+	if !strings.Contains(offlineReview.Model, "GB/T 22239-2019") {
+		t.Fatalf("expected offline model name to reference GB/T 22239-2019, got %q", offlineReview.Model)
+	}
+	if !strings.Contains(offlineReview.Summary, "待人工确认 1") {
+		t.Fatalf("expected offline summary to mention 待人工确认 count, got %q", offlineReview.Summary)
+	}
+	if strings.Contains(offlineReview.Markdown, "等保三级") {
+		t.Fatalf("offline markdown must not contain legacy 等保三级 wording")
 	}
 
 	// 3. 验证通过 HTTP API + Mock OpenAI 服务端完成 AI 一键合规评估
@@ -128,3 +142,235 @@ func TestAIConfigEncryptionAndComplianceReview(t *testing.T) {
 		t.Fatalf("expected 1 persisted AI review, got %d (err=%v)", len(savedList), err)
 	}
 }
+
+func TestComplianceScriptAIOPSModeAndParser(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("POSIX sh compliance script test runs on linux")
+	}
+	out, err := exec.Command("sh", "scripts/linux_compliance_check.sh", "--aiops").Output()
+	if err != nil {
+		t.Fatalf("running linux_compliance_check.sh --aiops failed: %v", err)
+	}
+	h := Host{ID: "h_local", Group: "测试组", Name: "local-linux", IP: "127.0.0.1", Port: 22}
+	hr := evaluateComplianceScriptOutput(h, string(out), 120, "fp-test")
+	if !hr.Reachable {
+		t.Fatalf("expected reachable host result")
+	}
+	if len(hr.Checks) != 81 {
+		t.Fatalf("expected 81 GB/T 22239-2019 checks, got %d", len(hr.Checks))
+	}
+
+	seenDomains := map[string]int{}
+	for _, c := range hr.Checks {
+		seenDomains[c.Domain]++
+		if (c.Level == "CRIT" || c.Level == "WARN") && strings.TrimSpace(c.Advice) == "" {
+			t.Errorf("check %s (%s) is %s but has empty Advice", c.ID, c.Title, c.Level)
+		}
+	}
+	for _, d := range complianceDomains {
+		if seenDomains[d.Name] == 0 {
+			t.Errorf("expected domain %q to have checks, got 0", d.Name)
+		}
+	}
+	eff := len(hr.Checks) - hr.NACnt - hr.NoPermCnt
+	if eff < 1 {
+		eff = 1
+	}
+	wantScore := (hr.OkCnt*100 + hr.PartCnt*50) / eff
+	if hr.Score != wantScore {
+		t.Errorf("score mismatch: got %d, want %d (ok=%d part=%d eff=%d)", hr.Score, wantScore, hr.OkCnt, hr.PartCnt, eff)
+	}
+}
+
+func TestComplianceScriptCategoryFilterAndRemoteBuilder(t *testing.T) {
+	if runtime.GOOS == "linux" {
+		out, err := exec.Command("sh", "scripts/linux_compliance_check.sh", "--aiops", "--cats", "ident privops").Output()
+		if err != nil {
+			t.Fatalf("filtered compliance script failed: %v", err)
+		}
+		hr := evaluateComplianceScriptOutput(Host{ID: "h2", Name: "filtered", IP: "127.0.0.1", Port: 22}, string(out), 50, "")
+		if len(hr.Checks) != 21 {
+			t.Fatalf("expected 21 checks for ident(16)+privops(5), got %d", len(hr.Checks))
+		}
+	}
+
+	remote := buildRemoteComplianceScript(map[string]bool{"ident": true, "mgmt": true})
+	if !strings.Contains(remote, "AIOPS_CATS='ident audit'") && !strings.Contains(remote, "AIOPS_CATS='audit ident'") {
+		t.Fatalf("expected legacy mgmt category to map to audit in remote script")
+	}
+	if !strings.Contains(remote, "AIOPS_IGNORE_SYSADMIN=1") {
+		t.Fatalf("expected remote script to set AIOPS_IGNORE_SYSADMIN=1")
+	}
+}
+
+func TestEnhancedDailyEvaluation(t *testing.T) {
+	raw := `===SYS===
+HOSTNAME=app-01
+OS=CentOS Linux 7 (Core)
+OS_ID=centos
+OS_VER=7
+KERNEL=3.10.0-1160.el7.x86_64
+ARCH=x86_64
+UPTIME=up 10 days
+LOAD=0.50 0.40 0.30
+CPU_CORES=4
+PROCS=120
+IPS=10.0.0.10
+===CPU_USAGE===
+12.5 1.0
+===MEM===
+MEM=8192 2048 6144
+SWAP=2048 0
+===DISK===
+/dev/sda1|100G|30G|70G|30%|/
+===INODE===
+/dev/sda1|5%|/
+===LISTEN===
+tcp 0.0.0.0:22
+tcp 0.0.0.0:6379
+tcp 0.0.0.0:2375
+===FAILED_SVC===
+===ZOMBIE===
+===SYS_ERR_LOG===
+===OOM_EVENTS===
+===KERNEL_BOOT===
+LATEST_KERNEL=3.10.0-1160.99.1.el7.x86_64
+===TMP_MOUNT_SEC===
+/tmp|0777|rw,relatime
+/dev/shm|1777|rw,nosuid,nodev,noexec
+===PLAIN_SVC===
+telnet.socket
+===KERNEL_SEC===
+net.ipv4.ip_forward=1
+net.ipv4.tcp_syncookies=0
+kernel.randomize_va_space=1
+fs.suid_dumpable=1
+kernel.dmesg_restrict=0
+kernel.yama.ptrace_scope=0
+===SESSION_SEC===
+TMOUT=
+UMASK=0022
+===PATCH_STATE===
+LAST_PATCH_DAYS=120
+===SEC_SVC===
+firewalld=inactive
+ufw=inactive
+iptables_rules=0
+nft_drop=0
+selinux=Disabled
+apparmor=N/A
+kysec=N/A
+auditd=inactive
+journald=active
+syslog_proc=none
+chronyd=active
+ntpd=inactive
+timesyncd=inactive
+===UID0===
+backdoor
+===EMPTY_PWD_ACCTS===
+===SSHD===
+permitrootlogin prohibit-password
+permitemptypasswords no
+clientaliveinterval 0
+===CONFIG_BASIC===
+ntp_sync=yes
+ulimit_n=65535
+file_nr=1024
+===END===
+`
+	h := Host{ID: "h_daily", Group: "生产组", Name: "app-01", IP: "10.0.0.10", Port: 22}
+	hr := evaluateHost(h, raw, defaultThresholds(), 80, "", "daily", nil)
+	byID := map[string]CheckItem{}
+	for _, c := range hr.Checks {
+		byID[c.ID] = c
+	}
+
+	expectedNonOK := []string{"D01B", "D09B", "D11B", "D13B", "D15B", "D16B", "D16C", "D16D", "D18B", "D18C"}
+	for _, id := range expectedNonOK {
+		c, ok := byID[id]
+		if !ok {
+			t.Errorf("missing expected daily check %s", id)
+			continue
+		}
+		if c.Level == "OK" {
+			t.Errorf("expected daily check %s to flag WARN/CRIT for test fixture, got OK (%s)", id, c.Detail)
+		}
+	}
+	if byID["D11B"].Level != "CRIT" {
+		t.Errorf("expected D11B (Redis 6379 + Docker 2375 exposed) to be CRIT, got %s", byID["D11B"].Level)
+	}
+	if byID["D13B"].Level != "CRIT" {
+		t.Errorf("expected D13B (telnet.socket active) to be CRIT, got %s", byID["D13B"].Level)
+	}
+	if byID["D16B"].Level != "CRIT" {
+		t.Errorf("expected D16B (extra UID=0 account) to be CRIT, got %s", byID["D16B"].Level)
+	}
+}
+
+func TestHardenFixesGB22239AndReportHTML(t *testing.T) {
+	requiredIDs := []string{
+		"1.2", "1.3", "1.4", "1.5", "1.11", "1.16",
+		"2.6", "2.8", "2.10",
+		"3.2", "3.3", "3.10",
+		"4.6",
+		"6.1", "6.4", "6.5", "6.6", "6.7", "6.8", "6.11",
+		"9.4",
+		"S02", "S03", "S04", "S05", "S06", "S07", "S08", "S09", "S11",
+	}
+	sampleDetails := map[string]string{
+		"S02": "可登录系统账户: daemon:/bin/bash",
+		"S11": "运行中高危服务: telnet.socket",
+	}
+	for _, id := range requiredIDs {
+		fix, ok := hardenFixes[id]
+		if !ok {
+			t.Errorf("missing hardenFixes entry for %s", id)
+			continue
+		}
+		if strings.TrimSpace(fix.Build(sampleDetails[id])) == "" {
+			t.Errorf("hardenFixes[%s] returned empty command", id)
+		}
+	}
+
+	run := RunRecord{
+		ID:       "run_rep_1",
+		Time:     "2026-12-30 10:00:00",
+		TaskType: "compliance",
+		Trigger:  "手动触发",
+		Total:    1,
+		Online:   1,
+		AvgScore: 75,
+		OkTotal:   6,
+		CritTotal: 1,
+		WarnTotal: 2,
+		Results: []HostResult{
+			{
+				Key:       "h1",
+				Name:      "db-01",
+				IP:        "10.0.0.20",
+				Port:      22,
+				Reachable: true,
+				Score:     75,
+				Checks: []CheckItem{
+					{ID: "1.11", Domain: "身份鉴别", Title: "root远程登录限制", Level: "CRIT", RiskLevel: "高", RawStatus: "不合规", Detail: "PermitRootLogin=yes", Advice: "限制 root 登录"},
+					{ID: "5.1", Domain: "恶意代码防范", Title: "防病毒/EDR安全代理", Level: "WARN", RiskLevel: "高", RawStatus: "不合规", Detail: "未检出防病毒代理"},
+					{ID: "9.4", Domain: "特权账号与运维安全", Title: "sudo命令日志记录", Level: "OK", RiskLevel: "中", RawStatus: "合规", Detail: "已启用"},
+				},
+			},
+		},
+	}
+	html := buildReportHTML(run, ReportProfile{Title: "测试合规报告", Org: "测试单位", Inspector: "运维"}, "compliance")
+	if !strings.Contains(html, "GB/T 22239-2019") {
+		t.Fatalf("compliance HTML report should contain GB/T 22239-2019")
+	}
+	if strings.Contains(html, "等保三级") {
+		t.Fatalf("compliance HTML report must not contain legacy 等保三级 wording")
+	}
+	for _, d := range complianceDomains {
+		if !strings.Contains(html, d.Name) {
+			t.Errorf("compliance HTML report missing domain %q", d.Name)
+		}
+	}
+}
+

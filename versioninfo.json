@@ -19,7 +19,7 @@
     "FileSubType": "00"
   },
   "StringFileInfo": {
-    "Comments": "数普智能巡检服务 · 离线 Linux 巡检与等保三级合规桌面工具",
+    "Comments": "数普智能巡检服务 · 离线 Linux 巡检与等保合规执行标准GB/T 22239-2019桌面工具",
     "CompanyName": "SUPOOL 数普",
     "FileDescription": "数普智能巡检服务",
     "FileVersion": "1.0.0.0",

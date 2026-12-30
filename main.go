@@ -44,19 +44,37 @@ import (
 var webAssets embed.FS
 
 var highRiskPorts = map[int]string{
+	21:    "FTP",
+	23:    "Telnet",
+	69:    "TFTP",
+	111:   "rpcbind",
+	135:   "MS-RPC",
+	137:   "NetBIOS",
+	138:   "NetBIOS",
+	139:   "NetBIOS",
+	445:   "SMB",
+	512:   "rexec",
+	513:   "rlogin",
+	514:   "rsh",
+	873:   "rsync",
 	1433:  "SQL Server",
+	2049:  "NFS",
+	2181:  "ZooKeeper",
 	2375:  "Docker 未加密 API",
+	2376:  "Docker API",
 	3306:  "MySQL",
+	3389:  "RDP",
 	5432:  "PostgreSQL",
+	5900:  "VNC",
 	6379:  "Redis",
 	9200:  "Elasticsearch",
 	11211: "Memcached",
 	27017: "MongoDB",
 }
 
-// collectScript 统一远端采集脚本。
-// 日常巡检 + 等保三级合规所需数据一次性采集，评估层按任务类型/所选项目过滤。
-// 等保三级要求：SYS_ACCTS 忽略系统内置用户 sysadmin。
+// collectScript 日常巡检统一远端采集脚本（只读，跨发行版兼容）。
+// 融合 linux_compliance_check.sh 的文件优先采集思路：支持国产及主流 Linux 发行版，
+// 优先读取 /etc、/proc、/sys 伪文件，系统命令作为兜底；默认非 root 用户 sysadmin 自动 sudo -n 提权。
 const collectScript = `
 export LC_ALL=C
 
@@ -66,17 +84,55 @@ if [ "$(id -u)" -ne 0 ] && sudo -n true 2>/dev/null; then
     SUDO="sudo -n"
 fi
 
+os_get() {
+    awk -F= -v k="$1" '$1==k {v=$2; gsub(/^"|"$/,"",v); print v; exit}' "$2" 2>/dev/null
+}
+
+OS_ID=""; OS_VER=""; OS_PRETTY=""
+for _f in /etc/os-release /usr/lib/os-release /etc/kylin-release /etc/uos-release \
+          /etc/openEuler-release /etc/anolis-release /etc/centos-release \
+          /etc/redhat-release /etc/system-release /etc/SuSE-release; do
+    [ -r "$_f" ] || continue
+    _id=$(os_get ID "$_f"); _ver=$(os_get VERSION_ID "$_f"); _pretty=$(os_get PRETTY_NAME "$_f")
+    [ -z "$_pretty" ] && _pretty=$(sed -n '1p' "$_f" 2>/dev/null)
+    if [ -n "$_pretty" ] || [ -n "$_id" ]; then
+        OS_ID="${_id:-unknown}"; OS_VER="$_ver"; OS_PRETTY="${_pretty:-unknown}"
+        break
+    fi
+done
+[ -z "$OS_ID" ] && [ -r /etc/debian_version ] && { OS_ID="debian"; OS_VER=$(sed -n '1p' /etc/debian_version); OS_PRETTY="Debian $OS_VER"; }
+[ -z "$OS_PRETTY" ] && OS_PRETTY=$(uname -o 2>/dev/null)
+
+IPS=""
+if [ -r /proc/net/fib_trie ]; then
+    IPS=$(awk '/^[ \t]*\|-- /{ip=$2} /32 host LOCAL/{if(ip!="") print ip; ip=""}' /proc/net/fib_trie 2>/dev/null \
+        | grep -v '^127\.' | sort -u | tr '\n' ' ' | sed 's/ *$//')
+fi
+[ -z "$IPS" ] && IPS=$(hostname -I 2>/dev/null | sed 's/ *$//')
+
+UP_DAYS=""
+[ -r /proc/uptime ] && UP_DAYS=$(awk '{printf "%d", $1/86400}' /proc/uptime 2>/dev/null)
+
 echo "===SYS==="
-echo "HOSTNAME=$(hostname 2>/dev/null)"
-echo "OS=$( (. /etc/os-release 2>/dev/null && printf '%s' "$PRETTY_NAME") || uname -o )"
-echo "KERNEL=$(uname -r 2>/dev/null)"
+echo "HOSTNAME=$(cat /proc/sys/kernel/hostname 2>/dev/null || hostname 2>/dev/null)"
+echo "OS=$OS_PRETTY"
+echo "OS_ID=$OS_ID"
+echo "OS_VER=$OS_VER"
+echo "KERNEL=$(cat /proc/sys/kernel/osrelease 2>/dev/null || uname -r 2>/dev/null)"
 echo "ARCH=$(uname -m 2>/dev/null)"
 echo "UPTIME=$(uptime -p 2>/dev/null || uptime 2>/dev/null)"
+echo "UP_DAYS=$UP_DAYS"
+echo "IPS=$IPS"
 echo "BOOT_TIME=$(who -b 2>/dev/null | awk '{print $3,$4}')"
 echo "CPU_CORES=$(nproc 2>/dev/null || grep -c '^processor' /proc/cpuinfo 2>/dev/null)"
 echo "CPU_MODEL=$(awk -F': ' '/model name/{print $2; exit}' /proc/cpuinfo 2>/dev/null)"
 echo "LOAD=$(awk '{print $1,$2,$3}' /proc/loadavg 2>/dev/null)"
 echo "PROCS=$(ps -e --no-headers 2>/dev/null | wc -l)"
+
+echo "===KERNEL_BOOT==="
+_newkln=$(ls -1 /boot/vmlinuz-* 2>/dev/null | grep -v 'rescue' | sort -V 2>/dev/null | tail -1)
+[ -z "$_newkln" ] && _newkln=$(ls -1 /boot/vmlinuz-* 2>/dev/null | grep -v 'rescue' | sort | tail -1)
+echo "LATEST_KERNEL=${_newkln##*/vmlinuz-}"
 
 echo "===CPU_USAGE==="
 if [ -r /proc/stat ]; then
@@ -96,7 +152,20 @@ if [ -r /proc/stat ]; then
 fi
 
 echo "===MEM==="
-free -m 2>/dev/null | awk '/^Mem:/{print "MEM="$2,$3,$7} /^Swap:/{print "SWAP="$2,$3}'
+if command -v free >/dev/null 2>&1; then
+    free -m 2>/dev/null | awk '/^Mem:/{print "MEM="$2,$3,$7} /^Swap:/{print "SWAP="$2,$3}'
+elif [ -r /proc/meminfo ]; then
+    awk '
+        /^MemTotal:/{mt=int($2/1024)}
+        /^MemAvailable:/{ma=int($2/1024)}
+        /^MemFree:/{mf=int($2/1024)}
+        /^SwapTotal:/{st=int($2/1024)}
+        /^SwapFree:/{sf=int($2/1024)}
+        END{
+            avail=(ma>0?ma:mf)
+            printf "MEM=%d %d %d\nSWAP=%d %d\n", mt, mt-avail, avail, st, st-sf
+        }' /proc/meminfo 2>/dev/null
+fi
 
 echo "===DISK==="
 if df -P -T -h / >/dev/null 2>&1; then
@@ -142,6 +211,15 @@ awk '($4 ~ /^ro,/ || $4=="ro") {
     print $2
 }' /proc/mounts 2>/dev/null | head -n 10
 
+echo "===TMP_MOUNT_SEC==="
+for _d in /tmp /var/tmp /dev/shm; do
+    if [ -d "$_d" ]; then
+        _m=$(stat -c '%a' "$_d" 2>/dev/null)
+        _o=$(awk -v m="$_d" '$2==m {print $4; exit}' /proc/mounts 2>/dev/null)
+        echo "${_d}|${_m}|${_o}"
+    fi
+done
+
 echo "===TOP_PROCS==="
 ps -eo pid,pcpu,pmem,comm --sort=-pcpu 2>/dev/null | head -n 6
 
@@ -151,6 +229,16 @@ ps -eo stat,pid,comm 2>/dev/null | awk '$1 ~ /^Z/{print $2":"$3}' | head -n 10
 echo "===FAILED_SVC==="
 systemctl --failed --no-legend --no-pager 2>/dev/null | awk '{print $1}' | head -n 20
 
+echo "===PLAIN_SVC==="
+for _p in telnetd in.telnetd rshd in.rshd rlogind in.rlogind rexecd in.rexecd tftpd in.tftpd avahi-daemon cupsd rpcbind nfsd vsftpd; do
+    if pgrep -x "$_p" >/dev/null 2>&1; then
+        echo "$_p(running)"
+    fi
+done
+systemctl list-unit-files --no-legend --no-pager 2>/dev/null \
+    | grep -E '^(telnet|rsh|rexec|tftp|vsftpd|talk|ypbind|avahi-daemon|cups|rpcbind)' \
+    | grep -E 'enabled' | awk '{print $1"(enabled)"}'
+
 echo "===NET_DEV==="
 awk 'NR>2 {gsub(":","",$1); if($3>0 || $11>0) print $1" rx_err="$3" tx_err="$11}' /proc/net/dev 2>/dev/null | head -n 10
 
@@ -158,7 +246,19 @@ echo "===CONN_STAT==="
 ($SUDO ss -ant 2>/dev/null || $SUDO netstat -ant 2>/dev/null) | awk 'NR>1{print $1}' | sort | uniq -c | head -n 10
 
 echo "===LISTEN==="
-($SUDO ss -tuln 2>/dev/null || $SUDO netstat -tuln 2>/dev/null) | awk 'NR>1{print $1,$5}' | head -n 60
+if command -v ss >/dev/null 2>&1 || command -v netstat >/dev/null 2>&1; then
+    ($SUDO ss -tuln 2>/dev/null || $SUDO netstat -tuln 2>/dev/null) | awk 'NR>1{print $1,$5}' | head -n 80
+else
+    for _f in /proc/net/tcp /proc/net/tcp6; do
+        [ -r "$_f" ] || continue
+        awk 'NR>1 && $4=="0A" {
+            n=split($2,a,":"); h=tolower(a[n]); p=0
+            for(i=1;i<=length(h);i++){c=index("0123456789abcdef",substr(h,i,1))-1; if(c<0)c=0; p=p*16+c}
+            addr=(a[1]=="0100007F"||a[1]=="00000000000000000000000001000000")?"127.0.0.1":"0.0.0.0"
+            print "tcp", addr":"p
+        }' "$_f" 2>/dev/null
+    done | sort -u | head -n 80
+fi
 
 echo "===LOG_SIZE==="
 $SUDO du -sh /var/log 2>/dev/null | awk '{print $1}'
@@ -183,56 +283,64 @@ echo "ntp_sync=$(timedatectl show -p NTPSynchronized --value 2>/dev/null)"
 echo "ulimit_n=$(ulimit -n 2>/dev/null)"
 echo "file_nr=$(cat /proc/sys/fs/file-nr 2>/dev/null | awk '{print $1"/"$3}')"
 
+echo "===KERNEL_SEC==="
+for _k in net.ipv4.ip_forward net.ipv6.conf.all.forwarding net.ipv4.tcp_syncookies kernel.randomize_va_space fs.suid_dumpable kernel.dmesg_restrict kernel.yama.ptrace_scope; do
+    _pf="/proc/sys/$(printf '%s' "$_k" | tr '.' '/')"
+    if [ -r "$_pf" ]; then
+        read -r _kv < "$_pf" 2>/dev/null
+        echo "${_k}=${_kv}"
+    fi
+done
+
+echo "===SESSION_SEC==="
+_tm=$(grep -rhE 'TMOUT=' /etc/profile /etc/bashrc /etc/bash.bashrc /etc/profile.d 2>/dev/null \
+    | grep -vE '^[[:space:]]*#' \
+    | sed -n 's/.*TMOUT=["'\'']*\([0-9][0-9]*\).*/\1/p' | sort -n | head -1)
+echo "TMOUT=$_tm"
+_um=$(awk '$1=="UMASK"{print $2; exit}' /etc/login.defs 2>/dev/null)
+echo "UMASK=$_um"
+
+echo "===PATCH_STATE==="
+_last=0
+for _f in /var/log/dnf.log /var/log/yum.log /var/log/apt/history.log /var/log/unattended-upgrades/unattended-upgrades.log /var/log/zypper.log /var/log/pacman.log; do
+    [ -r "$_f" ] || continue
+    _t=$(stat -c %Y "$_f" 2>/dev/null)
+    [ -n "$_t" ] && [ "$_t" -gt "$_last" ] && _last=$_t
+done
+if [ "$_last" -gt 0 ]; then
+    _now=$(date +%s 2>/dev/null)
+    echo "LAST_PATCH_DAYS=$(( (_now - _last) / 86400 ))"
+else
+    echo "LAST_PATCH_DAYS=-1"
+fi
+
 echo "===UID0==="
 awk -F: '($3==0 && $1!="root"){print $1}' /etc/passwd 2>/dev/null
 
-echo "===SYS_ACCTS==="
-# 等保三级：忽略系统内置用户 sysadmin
-awk -F: '($3<1000 && $1!="root" && $1!="sysadmin" && $7!~/(nologin|false|sync|shutdown|halt)$/){print $1":"$7}' /etc/passwd 2>/dev/null
-
 echo "===EMPTY_PWD_ACCTS==="
-$SUDO awk -F: '($2==""){print $1}' /etc/shadow 2>/dev/null | head -n 10
-
-echo "===PERM==="
-$SUDO stat -c '%a:%n' /etc/passwd /etc/shadow /etc/group /etc/gshadow /etc/passwd- /etc/shadow- /etc/ssh/sshd_config 2>/dev/null
-
-echo "===UMASK==="
-grep -E '^[[:space:]]*UMASK' /etc/login.defs 2>/dev/null
-
-echo "===SUDOERS_RISK==="
-# 忽略注释行，以及默认的 root / sysadmin 免密 sudo 配置
-$SUDO grep -REn 'NOPASSWD|ALL=\(ALL\)' /etc/sudoers /etc/sudoers.d 2>/dev/null \
-    | grep -Ev '^[^:]+:[0-9]+:[[:space:]]*#' \
-    | grep -Ev '^[^:]+:[0-9]+:[[:space:]]*(root|sysadmin|%sysadmin)[[:space:]]' \
-    | head -n 10
+if $SUDO test -r /etc/shadow 2>/dev/null; then
+    $SUDO awk -F: '($2==""){print $1}' /etc/shadow 2>/dev/null | head -n 10
+fi
 
 echo "===SSHD==="
-($SUDO sshd -T 2>/dev/null || $SUDO grep -Ev '^[[:space:]]*(#|$)' /etc/ssh/sshd_config 2>/dev/null) \
+($SUDO sshd -T 2>/dev/null || $SUDO grep -Ev '^[[:space:]]*(#|$)' /etc/ssh/sshd_config /etc/ssh/sshd_config.d/*.conf 2>/dev/null) \
     | tr 'A-Z' 'a-z' \
     | grep -E '^(permitrootlogin|passwordauthentication|permitemptypasswords|maxauthtries|clientaliveinterval|clientalivecountmax|allowusers|denyusers|protocol|port)[[:space:]=]'
-
-echo "===PASS_POLICY==="
-grep -Ev '^[[:space:]]*(#|$)' /etc/login.defs 2>/dev/null | grep -E '^(PASS_MAX_DAYS|PASS_MIN_LEN|PASS_WARN_AGE)[[:space:]]'
-
-echo "===FAIL_LOCK==="
-$SUDO grep -E 'pam_faillock|pam_tally2' /etc/pam.d/common-auth /etc/pam.d/system-auth 2>/dev/null | head -n 5
 
 echo "===SEC_SVC==="
 echo "firewalld=$(systemctl is-active firewalld 2>/dev/null)"
 echo "ufw=$(systemctl is-active ufw 2>/dev/null)"
 echo "iptables_rules=$($SUDO iptables -S 2>/dev/null | wc -l)"
-echo "selinux=$(getenforce 2>/dev/null)"
-echo "apparmor=$($SUDO aa-status --enabled 2>/dev/null && echo enabled || echo disabled)"
-echo "auditd=$(systemctl is-active auditd 2>/dev/null)"
-echo "audit_rules=$($SUDO auditctl -l 2>/dev/null | wc -l)"
-echo "journald=$(systemctl is-active systemd-journald 2>/dev/null)"
+echo "nft_drop=$($SUDO nft list ruleset 2>/dev/null | grep -cE 'policy[[:space:]]+drop')"
+echo "selinux=$(getenforce 2>/dev/null || awk -F= '$1=="SELINUX"{print $2; exit}' /etc/selinux/config 2>/dev/null)"
+echo "apparmor=$(cat /sys/module/apparmor/parameters/enabled 2>/dev/null || ($SUDO aa-status --enabled 2>/dev/null && echo Y || echo N))"
+echo "kysec=$( ([ -e /sys/kernel/security/kysec ] || [ -d /etc/kysec ]) && echo enabled || echo disabled )"
+echo "auditd=$( (pgrep -x auditd >/dev/null 2>&1 && echo active) || systemctl is-active auditd 2>/dev/null )"
+echo "audit_rules=$($SUDO auditctl -l 2>/dev/null | grep -cE '^(-a|-w|-A) ')"
+echo "journald=$( (pgrep -x systemd-journald >/dev/null 2>&1 && echo active) || systemctl is-active systemd-journald 2>/dev/null )"
+echo "syslog_proc=$( (pgrep -x rsyslogd >/dev/null 2>&1 && echo rsyslogd) || (pgrep -x syslog-ng >/dev/null 2>&1 && echo syslog-ng) || echo none )"
 echo "chronyd=$(systemctl is-active chronyd 2>/dev/null)"
 echo "ntpd=$(systemctl is-active ntpd 2>/dev/null)"
-
-echo "===DANGER_SVC==="
-systemctl list-unit-files --no-legend --no-pager 2>/dev/null \
-    | grep -E '^(telnet|rsh|rexec|tftp|vsftpd|talk|ypbind)' \
-    | grep -E 'enabled' | awk '{print $1}'
 
 echo "===END==="
 `
@@ -348,13 +456,15 @@ type DiskInfo struct {
 }
 
 type CheckItem struct {
-	ID     string `json:"id"`
-	Cat    string `json:"cat"`
-	Title  string `json:"title"`
-	Level  string `json:"level"` // OK | WARN | CRIT
-	Detail string `json:"detail"`
-	Advice string `json:"advice"`
-	Domain string `json:"domain,omitempty"` // 等保控制域：身份鉴别/访问控制/安全审计/入侵防范/集中管控
+	ID        string `json:"id"`
+	Cat       string `json:"cat"`
+	Title     string `json:"title"`
+	Level     string `json:"level"`                // OK | WARN | CRIT | MANUAL | NA | NOPERM
+	RiskLevel string `json:"risk_level,omitempty"` // 高 | 中 | 低（GB/T 22239-2019 风险等级）
+	RawStatus string `json:"raw_status,omitempty"` // OK | PART | FAIL | MANUAL | NA | NOPERM
+	Detail    string `json:"detail"`
+	Advice    string `json:"advice"`
+	Domain    string `json:"domain,omitempty"` // 等保合规执行标准 GB/T 22239-2019 九大控制域
 }
 
 type HostResult struct {
@@ -373,6 +483,11 @@ type HostResult struct {
 	CritCnt     int            `json:"crit_cnt"`
 	WarnCnt     int            `json:"warn_cnt"`
 	OkCnt       int            `json:"ok_cnt"`
+	PartCnt     int            `json:"part_cnt,omitempty"`
+	FailCnt     int            `json:"fail_cnt,omitempty"`
+	ManualCnt   int            `json:"manual_cnt,omitempty"`
+	NACnt       int            `json:"na_cnt,omitempty"`
+	NoPermCnt   int            `json:"noperm_cnt,omitempty"`
 	Sys         SysInfo        `json:"sys"`
 	Metrics     Metrics        `json:"metrics"`
 	Disks       []DiskInfo     `json:"disks"`
@@ -381,20 +496,25 @@ type HostResult struct {
 }
 
 type RunRecord struct {
-	ID         string       `json:"id"`
-	Time       string       `json:"time"`
-	Trigger    string       `json:"trigger"`
-	TaskType   string       `json:"task_type"` // daily | compliance
-	Categories []string     `json:"categories"`
-	Total      int          `json:"total"`
-	Online     int          `json:"online"`
-	Offline    int          `json:"offline"`
-	CritTotal  int          `json:"crit_total"`
-	WarnTotal  int          `json:"warn_total"`
-	OkTotal    int          `json:"ok_total"`
-	AvgScore   float64      `json:"avg_score"`
-	DurationMS int64        `json:"duration_ms"`
-	Results    []HostResult `json:"results"`
+	ID          string       `json:"id"`
+	Time        string       `json:"time"`
+	Trigger     string       `json:"trigger"`
+	TaskType    string       `json:"task_type"` // daily | compliance
+	Categories  []string     `json:"categories"`
+	Total       int          `json:"total"`
+	Online      int          `json:"online"`
+	Offline     int          `json:"offline"`
+	CritTotal   int          `json:"crit_total"`
+	WarnTotal   int          `json:"warn_total"`
+	OkTotal     int          `json:"ok_total"`
+	PartTotal   int          `json:"part_total,omitempty"`
+	FailTotal   int          `json:"fail_total,omitempty"`
+	ManualTotal int          `json:"manual_total,omitempty"`
+	NATotal     int          `json:"na_total,omitempty"`
+	NoPermTotal int          `json:"noperm_total,omitempty"`
+	AvgScore    float64      `json:"avg_score"`
+	DurationMS  int64        `json:"duration_ms"`
+	Results     []HostResult `json:"results"`
 }
 
 type ScheduleTask struct {
@@ -816,6 +936,28 @@ func (s *SQLStore) InsertRun(rec RunRecord, keep int) error {
 	return err
 }
 
+func populateRunExtraCounts(rec *RunRecord) {
+	if rec == nil {
+		return
+	}
+	var part, fail, manual, na, noperm int
+	for _, r := range rec.Results {
+		if !r.Reachable {
+			continue
+		}
+		part += r.PartCnt
+		fail += r.FailCnt
+		manual += r.ManualCnt
+		na += r.NACnt
+		noperm += r.NoPermCnt
+	}
+	rec.PartTotal = part
+	rec.FailTotal = fail
+	rec.ManualTotal = manual
+	rec.NATotal = na
+	rec.NoPermTotal = noperm
+}
+
 func (s *SQLStore) ListRuns(limit int) ([]RunRecord, error) {
 	rows, err := s.db.Query(`SELECT id, time, trigger_name, task_type, categories, total, online, offline, crit_total, warn_total, ok_total, avg_score, duration_ms, results
 		FROM runs ORDER BY time DESC LIMIT ?`, limit)
@@ -836,6 +978,7 @@ func (s *SQLStore) ListRuns(limit int) ([]RunRecord, error) {
 		}
 		_ = json.Unmarshal([]byte(catsJSON), &rec.Categories)
 		_ = json.Unmarshal([]byte(resultsJSON), &rec.Results)
+		populateRunExtraCounts(&rec)
 		list = append(list, rec)
 	}
 	return list, nil
@@ -855,6 +998,7 @@ func (s *SQLStore) GetRun(id string) (RunRecord, error) {
 	}
 	_ = json.Unmarshal([]byte(catsJSON), &rec.Categories)
 	_ = json.Unmarshal([]byte(resultsJSON), &rec.Results)
+	populateRunExtraCounts(&rec)
 	return rec, nil
 }
 
@@ -1183,15 +1327,102 @@ func round1(v float64) float64       { return float64(int(v*10+0.5)) / 10 }
 // 日常巡检默认 9 项
 var dailyCategories = []string{"sys", "cpu", "mem", "disk", "net", "service", "log", "sec", "config"}
 
-// 等保三级合规 5 大控制域
-var complianceCategories = []string{"ident", "access", "audit", "intrusion", "mgmt"}
+// 等保合规执行标准 GB/T 22239-2019 九大控制域
+var complianceCategories = []string{"ident", "access", "audit", "intrusion", "malware", "kernel", "patch", "data", "privops"}
+
+// checkOSEOL 对照 linux_compliance_check.sh 7.4 的发行版生命周期表判定是否超出官方支持期
+func checkOSEOL(osID, osVer string) (eolYYYYMM int, expired bool) {
+	id := strings.ToLower(strings.TrimSpace(osID))
+	major := strings.SplitN(strings.TrimSpace(osVer), ".", 2)[0]
+	switch id {
+	case "rhel", "redhat", "ol", "oracle":
+		switch major {
+		case "6":
+			eolYYYYMM = 202011
+		case "7":
+			eolYYYYMM = 202406
+		case "8":
+			eolYYYYMM = 202905
+		case "9":
+			eolYYYYMM = 203205
+		}
+	case "centos":
+		switch major {
+		case "6":
+			eolYYYYMM = 202011
+		case "7":
+			eolYYYYMM = 202406
+		case "8":
+			eolYYYYMM = 202112
+		}
+	case "rocky", "almalinux":
+		switch major {
+		case "8":
+			eolYYYYMM = 202905
+		case "9":
+			eolYYYYMM = 203205
+		}
+	case "ubuntu":
+		switch major {
+		case "16":
+			eolYYYYMM = 202104
+		case "18":
+			eolYYYYMM = 202305
+		case "20":
+			eolYYYYMM = 202505
+		case "22":
+			eolYYYYMM = 202704
+		case "24":
+			eolYYYYMM = 202904
+		case "26":
+			eolYYYYMM = 203104
+		}
+	case "debian":
+		switch major {
+		case "9":
+			eolYYYYMM = 202206
+		case "10":
+			eolYYYYMM = 202406
+		case "11":
+			eolYYYYMM = 202608
+		case "12":
+			eolYYYYMM = 202806
+		case "13":
+			eolYYYYMM = 203006
+		}
+	case "sles", "sled":
+		switch major {
+		case "12":
+			eolYYYYMM = 202710
+		case "15":
+			eolYYYYMM = 203107
+		}
+	case "opensuse-leap", "opensuse":
+		if major == "15" {
+			eolYYYYMM = 202512
+		}
+	}
+	if eolYYYYMM == 0 {
+		return 0, false
+	}
+	nowYM := time.Now().Year()*100 + int(time.Now().Month())
+	return eolYYYYMM, eolYYYYMM < nowYM
+}
 
 func evaluateHost(h Host, raw string, th Thresholds, latencyMS int64, fp string, taskType string, catSet map[string]bool) HostResult {
+	if taskType == "compliance" && strings.Contains(raw, "===COMPLIANCE_ROWS===") {
+		return evaluateComplianceScriptOutput(h, raw, latencyMS, fp)
+	}
+
 	sec := parseSections(raw)
 	sysKV := parseKV(sec["SYS"])
 	memKV := parseKV(sec["MEM"])
 	svcKV := parseKV(sec["SEC_SVC"])
 	cfgKV := parseKV(sec["CONFIG_BASIC"])
+	kbootKV := parseKV(sec["KERNEL_BOOT"])
+	ksecKV := parseKV(sec["KERNEL_SEC"])
+	sessKV := parseKV(sec["SESSION_SEC"])
+	patchKV := parseKV(sec["PATCH_STATE"])
 
 	if taskType == "" {
 		taskType = "daily"
@@ -1301,18 +1532,57 @@ func evaluateHost(h Host, raw string, th Thresholds, latencyMS int64, fp string,
 		}
 	}
 
+	sshdCfg := make(map[string]string)
+	for _, line := range sec["SSHD"] {
+		parts := reSplitKV.Split(strings.TrimSpace(line), 2)
+		if len(parts) == 2 {
+			sshdCfg[parts[0]] = parts[1]
+		}
+	}
+
 	checks := []CheckItem{}
 	addCheck := func(id, cat, domain, title, level, detail, advice string) {
 		checks = append(checks, CheckItem{ID: id, Cat: cat, Domain: domain, Title: title, Level: level, Detail: detail, Advice: advice})
 	}
 
-	// ============ 日常巡检评估（taskType == "daily"） ============
+	// ============ 日常巡检评估（taskType == "daily"，结合 linux_compliance_check.sh 强化运维与安全基线检查） ============
 	if taskType == "daily" {
 		if want("sys") {
+			ipInfo := sysKV["IPS"]
+			if ipInfo != "" {
+				ipInfo = " | IP " + ipInfo
+			}
 			addCheck("D01", "系统", "", "基础系统信息", "OK",
-				fmt.Sprintf("主机 %s | %s | 内核 %s | %s | 运行 %s | 进程数 %s",
-					sysKV["HOSTNAME"], sysKV["OS"], sysKV["KERNEL"], sysKV["ARCH"], sysKV["UPTIME"], sysKV["PROCS"]),
+				fmt.Sprintf("主机 %s | %s | 内核 %s | %s | 运行 %s%s | 进程数 %s",
+					sysKV["HOSTNAME"], sysKV["OS"], sysKV["KERNEL"], sysKV["ARCH"], sysKV["UPTIME"], ipInfo, sysKV["PROCS"]),
 				"")
+
+			// D01B 操作系统维保周期与内核一致性（结合脚本 7.1 / 7.4）
+			eolYM, isEOL := checkOSEOL(sysKV["OS_ID"], sysKV["OS_VER"])
+			latestK := strings.TrimSpace(kbootKV["LATEST_KERNEL"])
+			curK := strings.TrimSpace(sysKV["KERNEL"])
+			needReboot := latestK != "" && curK != "" && latestK != curK
+			switch {
+			case isEOL:
+				extra := ""
+				if needReboot {
+					extra = fmt.Sprintf("；已安装新内核 %s 尚未重启生效", latestK)
+				}
+				addCheck("D01B", "系统", "", "系统维保周期与内核一致性", "WARN",
+					fmt.Sprintf("%s 已超出官方支持期（EOL: %d）%s", sysKV["OS"], eolYM, extra),
+					"制定操作系统升级或扩展支持方案，避免失去安全补丁维护")
+			case needReboot:
+				addCheck("D01B", "系统", "", "系统维保周期与内核一致性", "WARN",
+					fmt.Sprintf("当前运行内核 %s，/boot 已安装更新内核 %s（待重启生效）", curK, latestK),
+					"在维护窗口安排重启以使最新内核安全补丁生效")
+			default:
+				eolNote := "支持周期需人工核对厂商矩阵"
+				if eolYM > 0 {
+					eolNote = fmt.Sprintf("官方支持期内（EOL: %d）", eolYM)
+				}
+				addCheck("D01B", "系统", "", "系统维保周期与内核一致性", "OK",
+					fmt.Sprintf("%s（%s）；运行内核 %s 与最新已安装内核一致", sysKV["OS"], eolNote, curK), "")
+			}
 		}
 		if want("cpu") {
 			switch {
@@ -1396,6 +1666,38 @@ func evaluateHost(h Host, raw string, th Thresholds, latencyMS int64, fp string,
 			} else {
 				addCheck("D09", "磁盘/inode/IO", "", "只读挂载检查", "OK", "未发现异常只读挂载", "")
 			}
+
+			// D09B 临时目录粘滞位与挂载选项检查（结合脚本 2.7 / 6.2）
+			var tmpIssues []string
+			for _, line := range sec["TMP_MOUNT_SEC"] {
+				parts := strings.Split(strings.TrimSpace(line), "|")
+				if len(parts) < 3 {
+					continue
+				}
+				dir, modeStr, opts := parts[0], parts[1], parts[2]
+				if len(modeStr) < 4 || (modeStr[0] != '1' && modeStr[0] != '3' && modeStr[0] != '5' && modeStr[0] != '7') {
+					tmpIssues = append(tmpIssues, fmt.Sprintf("%s(缺粘滞位,权限=%s)", dir, modeStr))
+				}
+				if opts != "" {
+					var miss []string
+					for _, reqOpt := range []string{"noexec", "nosuid", "nodev"} {
+						if !strings.Contains(opts, reqOpt) {
+							miss = append(miss, reqOpt)
+						}
+					}
+					if len(miss) > 0 {
+						tmpIssues = append(tmpIssues, fmt.Sprintf("%s(挂载缺 %s)", dir, strings.Join(miss, ",")))
+					}
+				}
+			}
+			if len(tmpIssues) > 0 {
+				addCheck("D09B", "磁盘/inode/IO", "", "临时目录安全挂载与粘滞位", "WARN",
+					strings.Join(tmpIssues, "；"),
+					"为 /tmp、/var/tmp、/dev/shm 设置粘滞位（chmod 1777）并配置 noexec,nosuid,nodev 挂载选项")
+			} else if len(sec["TMP_MOUNT_SEC"]) > 0 {
+				addCheck("D09B", "磁盘/inode/IO", "", "临时目录安全挂载与粘滞位", "OK",
+					"/tmp、/var/tmp、/dev/shm 粘滞位与挂载安全选项正常", "")
+			}
 		}
 		if want("net") {
 			var netErrs []string
@@ -1410,12 +1712,47 @@ func evaluateHost(h Host, raw string, th Thresholds, latencyMS int64, fp string,
 				addCheck("D10", "网络/端口", "", "网卡错包/丢包", "OK", "网卡无 RX/TX 错包", "")
 			}
 			listenCnt := 0
+			exposedSet := map[string]bool{}
+			var exposed []string
+			hasCritPort := false
 			for _, line := range sec["LISTEN"] {
-				if strings.TrimSpace(line) != "" {
-					listenCnt++
+				trimmed := strings.TrimSpace(line)
+				if trimmed == "" {
+					continue
+				}
+				listenCnt++
+				fields := strings.Fields(trimmed)
+				if len(fields) >= 2 {
+					if m := reListen.FindStringSubmatch(fields[1]); len(m) == 3 {
+						portNum, _ := strconv.Atoi(m[2])
+						if svcName, ok := highRiskPorts[portNum]; ok {
+							label := fmt.Sprintf("%d(%s)", portNum, svcName)
+							if !exposedSet[label] {
+								exposedSet[label] = true
+								exposed = append(exposed, label)
+								if portNum == 23 || portNum == 2375 || portNum == 512 || portNum == 513 || portNum == 514 {
+									hasCritPort = true
+								}
+							}
+						}
+					}
 				}
 			}
 			addCheck("D11", "网络/端口", "", "监听端口与连接", "OK", fmt.Sprintf("监听项 %d 个；连接状态: %s", listenCnt, strings.Join(sec["CONN_STAT"], " | ")), "")
+
+			// D11B 对外暴露高危端口检查（结合脚本 4.4）
+			if len(exposed) > 0 {
+				lvl := "WARN"
+				if hasCritPort {
+					lvl = "CRIT"
+				}
+				addCheck("D11B", "网络/端口", "", "对外暴露高危端口检查", lvl,
+					"全网监听高危端口: "+strings.Join(exposed, ", "),
+					"关闭非必要端口或将服务绑定至 127.0.0.1/内网 IP，并配置主机防火墙访问白名单")
+			} else {
+				addCheck("D11B", "网络/端口", "", "对外暴露高危端口检查", "OK",
+					"未发现 FTP/Telnet/SMB/RPC/Docker/数据库/缓存等高危端口全网暴露", "")
+			}
 		}
 		if want("service") {
 			if len(failedSvcs) > 0 {
@@ -1431,6 +1768,33 @@ func evaluateHost(h Host, raw string, th Thresholds, latencyMS int64, fp string,
 				addCheck("D13", "服务/进程", "", "僵尸进程检查", "WARN", fmt.Sprintf("发现 %d 个僵尸进程: %s", len(zombies), strings.Join(zombies, ", ")), "定位父进程并重启/回收")
 			} else {
 				addCheck("D13", "服务/进程", "", "僵尸进程检查", "OK", "无僵尸进程", "")
+			}
+
+			// D13B 明文与非必要系统服务检查（结合脚本 1.13 / 4.2）
+			var plainSvcs []string
+			hasPlainCrit := false
+			for _, s := range sec["PLAIN_SVC"] {
+				t := strings.TrimSpace(s)
+				if t == "" {
+					continue
+				}
+				plainSvcs = append(plainSvcs, t)
+				low := strings.ToLower(t)
+				if strings.Contains(low, "telnet") || strings.Contains(low, "rsh") || strings.Contains(low, "rlogin") || strings.Contains(low, "rexec") || strings.Contains(low, "tftp") {
+					hasPlainCrit = true
+				}
+			}
+			if len(plainSvcs) > 0 {
+				lvl := "WARN"
+				if hasPlainCrit {
+					lvl = "CRIT"
+				}
+				addCheck("D13B", "服务/进程", "", "明文与非必要系统服务", lvl,
+					"检测到运行或自启项: "+strings.Join(plainSvcs, ", "),
+					"按业务必要性关闭并禁用非必要服务：systemctl disable --now <服务名>")
+			} else {
+				addCheck("D13B", "服务/进程", "", "明文与非必要系统服务", "OK",
+					"未发现 telnet/rsh/tftp/avahi/cups/rpcbind/nfs 等明文或非必要服务", "")
 			}
 		}
 		if want("log") {
@@ -1456,6 +1820,20 @@ func evaluateHost(h Host, raw string, th Thresholds, latencyMS int64, fp string,
 			} else {
 				addCheck("D15", "日志", "", "近期系统错误日志", "OK", fmt.Sprintf("近期错误日志 %d 行；/var/log 大小 %s", errLines, strings.Join(sec["LOG_SIZE"], "")), "")
 			}
+
+			// D15B 审计与日志守护进程状态（结合脚本 3.1~3.3）
+			auditOn := svcKV["auditd"] == "active"
+			journalOn := svcKV["journald"] == "active"
+			syslogProc := svcKV["syslog_proc"]
+			auditRules := parseInt(svcKV["audit_rules"], 0)
+			if !auditOn || (!journalOn && (syslogProc == "" || syslogProc == "none")) {
+				addCheck("D15B", "日志", "", "审计与日志守护进程状态", "WARN",
+					fmt.Sprintf("auditd=%s(规则 %d 条), journald=%s, syslog=%s", svcKV["auditd"], auditRules, svcKV["journald"], syslogProc),
+					"启用并保持 auditd 及系统日志服务运行：systemctl enable --now auditd systemd-journald")
+			} else {
+				addCheck("D15B", "日志", "", "审计与日志守护进程状态", "OK",
+					fmt.Sprintf("auditd=active(规则 %d 条), journald=%s, syslog=%s", auditRules, svcKV["journald"], syslogProc), "")
+			}
 		}
 		if want("sec") {
 			logged := len(sec["LOGGED_USERS"])
@@ -1472,6 +1850,80 @@ func evaluateHost(h Host, raw string, th Thresholds, latencyMS int64, fp string,
 					}
 					return ""
 				}())
+
+			// D16B 特权 UID=0 与空口令账户检查（结合脚本 1.7 / 1.9）
+			uid0 := cleanLines(sec["UID0"])
+			emptyPwd := cleanLines(sec["EMPTY_PWD_ACCTS"])
+			if len(uid0) > 0 || len(emptyPwd) > 0 {
+				var parts []string
+				if len(uid0) > 0 {
+					parts = append(parts, "非 root 的 UID=0 账户: "+strings.Join(uid0, ", "))
+				}
+				if len(emptyPwd) > 0 {
+					parts = append(parts, "空口令账户: "+strings.Join(emptyPwd, ", "))
+				}
+				addCheck("D16B", "安全", "", "特权与空口令账户检查", "CRIT",
+					strings.Join(parts, "；"),
+					"立即核查并锁定异常特权或空口令账户：passwd -l <user> / usermod -L <user>")
+			} else {
+				addCheck("D16B", "安全", "", "特权与空口令账户检查", "OK",
+					"UID=0 仅 root 唯一，未发现空口令账户", "")
+			}
+
+			// D16C SSH、主机防火墙与强制访问控制状态（结合脚本 1.16 / 2.11 / 4.6）
+			fwOn := svcKV["firewalld"] == "active" || svcKV["ufw"] == "active" || parseInt(svcKV["iptables_rules"], 0) > 3 || parseInt(svcKV["nft_drop"], 0) > 0
+			seLow := strings.ToLower(strings.TrimSpace(svcKV["selinux"]))
+			aaLow := strings.ToLower(strings.TrimSpace(svcKV["apparmor"]))
+			macOn := seLow == "enforcing" || aaLow == "y" || aaLow == "enabled" || svcKV["kysec"] == "enabled"
+			rootLogin := sshdCfg["permitrootlogin"]
+			emptySSH := sshdCfg["permitemptypasswords"]
+			var secIssues []string
+			secLvl := "OK"
+			if emptySSH == "yes" {
+				secLvl = "CRIT"
+				secIssues = append(secIssues, "SSH PermitEmptyPasswords=yes")
+			}
+			if rootLogin == "yes" {
+				if secLvl != "CRIT" {
+					secLvl = "WARN"
+				}
+				secIssues = append(secIssues, "SSH PermitRootLogin=yes")
+			}
+			if !fwOn {
+				if secLvl == "OK" {
+					secLvl = "WARN"
+				}
+				secIssues = append(secIssues, "主机防火墙未启用")
+			}
+			if !macOn {
+				if secLvl == "OK" {
+					secLvl = "WARN"
+				}
+				secIssues = append(secIssues, fmt.Sprintf("MAC 未强制(SELinux=%s,AppArmor=%s)", svcKV["selinux"], svcKV["apparmor"]))
+			}
+			if len(secIssues) > 0 {
+				addCheck("D16C", "安全", "", "SSH / 防火墙 / 强制访问控制", secLvl,
+					strings.Join(secIssues, "；"),
+					"收紧 sshd_config（PermitRootLogin no、PermitEmptyPasswords no），启用主机防火墙及 SELinux/AppArmor/KySec")
+			} else {
+				addCheck("D16C", "安全", "", "SSH / 防火墙 / 强制访问控制", "OK",
+					fmt.Sprintf("SSH PermitRootLogin=%s；主机防火墙已启用；MAC 已启用（SELinux=%s, AppArmor=%s, KySec=%s）",
+						rootLogin, svcKV["selinux"], svcKV["apparmor"], svcKV["kysec"]), "")
+			}
+
+			// D16D 安全补丁更新时效（结合脚本 7.1）
+			patchDays := parseInt(patchKV["LAST_PATCH_DAYS"], -1)
+			switch {
+			case patchDays < 0:
+				addCheck("D16D", "安全", "", "安全补丁更新时效", "OK", "未检测到包管理器更新日志（离线/镜像环境请人工核查补丁台账）", "")
+			case patchDays > 90:
+				addCheck("D16D", "安全", "", "安全补丁更新时效", "WARN",
+					fmt.Sprintf("最近一次软件包/补丁操作距今 %d 天（>90 天）", patchDays),
+					"建议定期开展漏洞扫描并在维护窗口更新安全补丁")
+			default:
+				addCheck("D16D", "安全", "", "安全补丁更新时效", "OK",
+					fmt.Sprintf("最近一次软件包/补丁操作距今 %d 天（≤90 天）", patchDays), "")
+			}
 		}
 		if want("config") {
 			ntpOK := cfgKV["ntp_sync"] == "yes" || svcKV["chronyd"] == "active" || svcKV["ntpd"] == "active"
@@ -1486,264 +1938,51 @@ func evaluateHost(h Host, raw string, th Thresholds, latencyMS int64, fp string,
 			} else {
 				addCheck("D18", "配置", "", "文件句柄限制", "OK", fmt.Sprintf("ulimit -n=%d, file-nr=%s", ulimitN, cfgKV["file_nr"]), "")
 			}
-		}
-	}
 
-	// ============ 等保三级合规评估（taskType == "compliance"） ============
-	if taskType == "compliance" {
-		if want("ident") {
-			// S01 UID 0
-			var uid0 []string
-			for _, u := range sec["UID0"] {
-				if t := strings.TrimSpace(u); t != "" {
-					uid0 = append(uid0, t)
+			// D18B 关键内核安全参数巡检（结合脚本 6.1 / 6.4 / 6.5 / 6.6 / 6.7 / 6.8）
+			if len(ksecKV) > 0 {
+				var kBad []string
+				checkEq := func(k, exp string) {
+					if v, ok := ksecKV[k]; ok && v != "" && v != exp {
+						kBad = append(kBad, fmt.Sprintf("%s=%s(期望%s)", k, v, exp))
+					}
 				}
-			}
-			if len(uid0) > 0 {
-				addCheck("S01", "身份鉴别", "身份鉴别", "非 root 的 UID 0 特权账户", "CRIT", "发现特权账户: "+strings.Join(uid0, ", "), "立即核查并锁定非法账号: usermod -L <user>")
-			} else {
-				addCheck("S01", "身份鉴别", "身份鉴别", "非 root 的 UID 0 特权账户", "OK", "仅 root 拥有 UID 0", "")
-			}
-
-			// S02 系统内置账户可登录 Shell（忽略 sysadmin）
-			var sysAccts []string
-			for _, a := range sec["SYS_ACCTS"] {
-				if t := strings.TrimSpace(a); t != "" {
-					sysAccts = append(sysAccts, t)
+				checkEq("net.ipv4.ip_forward", "0")
+				checkEq("net.ipv4.tcp_syncookies", "1")
+				checkEq("kernel.randomize_va_space", "2")
+				checkEq("fs.suid_dumpable", "0")
+				checkEq("kernel.dmesg_restrict", "1")
+				if v, ok := ksecKV["kernel.yama.ptrace_scope"]; ok && v != "" && parseInt(v, 0) < 1 {
+					kBad = append(kBad, fmt.Sprintf("kernel.yama.ptrace_scope=%s(期望≥1)", v))
 				}
-			}
-			if len(sysAccts) > 0 {
-				show := sysAccts
-				if len(show) > 6 {
-					show = show[:6]
-				}
-				addCheck("S02", "身份鉴别", "身份鉴别", "系统内置账户可登录 Shell", "WARN", fmt.Sprintf("共 %d 个: %s", len(sysAccts), strings.Join(show, ", ")), "禁用非必要系统账号登录: usermod -s /sbin/nologin <user>")
-			} else {
-				addCheck("S02", "身份鉴别", "身份鉴别", "系统内置账户可登录 Shell", "OK", "系统账户均不可交互登录（已按要求忽略 sysadmin）", "")
-			}
-
-			// SSH 配置
-			sshdCfg := make(map[string]string)
-			for _, line := range sec["SSHD"] {
-				parts := reSplitKV.Split(strings.TrimSpace(line), 2)
-				if len(parts) == 2 {
-					sshdCfg[parts[0]] = parts[1]
-				}
-			}
-			if len(sshdCfg) == 0 {
-				addCheck("S04", "身份鉴别", "身份鉴别", "SSH 安全配置核查", "WARN", "未获取到 sshd 配置（可能无权限）", "使用有 sshd -T 权限的账号复核")
-			} else {
-				if sshdCfg["permitemptypasswords"] == "yes" {
-					addCheck("S04", "身份鉴别", "身份鉴别", "SSH 禁止空密码登录", "CRIT", "PermitEmptyPasswords=yes", "sed -i 's/^#*PermitEmptyPasswords.*/PermitEmptyPasswords no/' /etc/ssh/sshd_config && systemctl reload sshd")
+				if len(kBad) > 0 {
+					addCheck("D18B", "配置", "", "关键内核安全参数", "WARN",
+						"偏离基线: "+strings.Join(kBad, "；"),
+						"在 /etc/sysctl.d/99-gb22239.conf 写入安全内核参数并执行 sysctl --system")
 				} else {
-					v := sshdCfg["permitemptypasswords"]
-					if v == "" {
-						v = "no"
-					}
-					addCheck("S04", "身份鉴别", "身份鉴别", "SSH 禁止空密码登录", "OK", "PermitEmptyPasswords="+v, "")
-				}
-
-				rootLogin := sshdCfg["permitrootlogin"]
-				pwdAuth := sshdCfg["passwordauthentication"]
-				if rootLogin == "yes" {
-					addCheck("S05", "身份鉴别", "身份鉴别", "SSH Root 直接登录", "WARN", fmt.Sprintf("PermitRootLogin=yes, PasswordAuthentication=%s", pwdAuth), "sed -i 's/^#*PermitRootLogin.*/PermitRootLogin prohibit-password/' /etc/ssh/sshd_config && systemctl reload sshd")
-				} else {
-					addCheck("S05", "身份鉴别", "身份鉴别", "SSH Root 直接登录", "OK", fmt.Sprintf("PermitRootLogin=%s, PasswordAuthentication=%s", rootLogin, pwdAuth), "")
-				}
-
-				alive := parseInt(sshdCfg["clientaliveinterval"], 0)
-				if alive <= 0 || alive > 900 {
-					addCheck("S06", "身份鉴别", "身份鉴别", "SSH 会话空闲超时", "WARN", fmt.Sprintf("ClientAliveInterval=%ds", alive), "echo 'ClientAliveInterval 300' >> /etc/ssh/sshd_config && systemctl reload sshd")
-				} else {
-					addCheck("S06", "身份鉴别", "身份鉴别", "SSH 会话空闲超时", "OK", fmt.Sprintf("ClientAliveInterval=%ds", alive), "")
+					addCheck("D18B", "配置", "", "关键内核安全参数", "OK",
+						fmt.Sprintf("关键内核安全参数（共核查 %d 项：ip_forward/syncookies/ASLR/suid_dumpable/dmesg_restrict 等）均正常", len(ksecKV)), "")
 				}
 			}
 
-			// S07 口令有效期
-			passMax := 99999
-			for _, line := range sec["PASS_POLICY"] {
-				fields := strings.Fields(line)
-				if len(fields) >= 2 && fields[0] == "PASS_MAX_DAYS" {
-					passMax = parseInt(fields[1], 99999)
-				}
+			// D18C 会话超时与默认 umask 配置（结合脚本 1.11 / 2.8）
+			tmout := parseInt(sessKV["TMOUT"], 0)
+			cai := parseInt(sshdCfg["clientaliveinterval"], 0)
+			umaskStr := strings.TrimSpace(sessKV["UMASK"])
+			var sessIssues []string
+			if (tmout <= 0 || tmout > 600) && (cai <= 0 || cai > 600) {
+				sessIssues = append(sessIssues, fmt.Sprintf("会话超时未收紧(TMOUT=%ds, ClientAliveInterval=%ds)", tmout, cai))
 			}
-			if passMax > 180 {
-				addCheck("S07", "身份鉴别", "身份鉴别", "口令最大有效期", "WARN", fmt.Sprintf("PASS_MAX_DAYS=%d 天", passMax), "在 /etc/login.defs 中将 PASS_MAX_DAYS 调整为 90~180")
+			if umaskStr != "027" && umaskStr != "077" && umaskStr != "0027" && umaskStr != "0077" {
+				sessIssues = append(sessIssues, fmt.Sprintf("默认 UMASK=%s(建议 027/077)", umaskStr))
+			}
+			if len(sessIssues) > 0 {
+				addCheck("D18C", "配置", "", "会话超时与默认 umask", "WARN",
+					strings.Join(sessIssues, "；"),
+					"配置 /etc/profile.d/tmout.sh（TMOUT=600）与 /etc/login.defs（UMASK 027）")
 			} else {
-				addCheck("S07", "身份鉴别", "身份鉴别", "口令最大有效期", "OK", fmt.Sprintf("PASS_MAX_DAYS=%d 天", passMax), "")
-			}
-
-			// 登录失败锁定（等保三级增强项）
-			lockCfg := strings.Join(sec["FAIL_LOCK"], "; ")
-			if strings.TrimSpace(lockCfg) == "" {
-				addCheck("S07B", "身份鉴别", "身份鉴别", "登录失败处理策略", "WARN", "未检测到 pam_faillock/pam_tally2 配置", "配置 pam_faillock：连续 3 次失败锁定 5 分钟（deny=3 unlock_time=300）")
-			} else {
-				addCheck("S07B", "身份鉴别", "身份鉴别", "登录失败处理策略", "OK", "已配置: "+lockCfg, "")
-			}
-		}
-
-		if want("access") {
-			// S03 敏感文件权限
-			var badPerms []string
-			for _, line := range sec["PERM"] {
-				modeStr, fpath, ok := strings.Cut(strings.TrimSpace(line), ":")
-				if !ok {
-					continue
-				}
-				mode, err := strconv.ParseInt(modeStr, 8, 64)
-				if err != nil {
-					continue
-				}
-				if strings.HasSuffix(fpath, "shadow") || strings.HasSuffix(fpath, "shadow-") ||
-					strings.HasSuffix(fpath, "gshadow") || strings.HasSuffix(fpath, "gshadow-") {
-					if (mode & 0137) != 0 {
-						badPerms = append(badPerms, fmt.Sprintf("%s(%s)", fpath, modeStr))
-					}
-				} else if strings.HasSuffix(fpath, "sshd_config") {
-					if (mode & 0022) != 0 {
-						badPerms = append(badPerms, fmt.Sprintf("%s(%s)", fpath, modeStr))
-					}
-				} else if (mode & 0133) != 0 {
-					badPerms = append(badPerms, fmt.Sprintf("%s(%s)", fpath, modeStr))
-				}
-			}
-			if len(badPerms) > 0 {
-				addCheck("S03", "访问控制", "访问控制", "敏感账户/配置文件权限", "CRIT", "权限过宽: "+strings.Join(badPerms, ", "), "chmod 644 /etc/passwd /etc/group && chmod 600 /etc/shadow /etc/gshadow && chmod 600 /etc/ssh/sshd_config")
-			} else {
-				addCheck("S03", "访问控制", "访问控制", "敏感账户/配置文件权限", "OK", "passwd/shadow/group/gshadow/sshd_config 权限合规", "")
-			}
-
-			// 空口令账户
-			var emptyPwd []string
-			for _, a := range sec["EMPTY_PWD_ACCTS"] {
-				if t := strings.TrimSpace(a); t != "" {
-					emptyPwd = append(emptyPwd, t)
-				}
-			}
-			if len(emptyPwd) > 0 {
-				addCheck("S03B", "访问控制", "访问控制", "空口令账户检查", "CRIT", "发现空口令账户: "+strings.Join(emptyPwd, ", "), "passwd -l <user> 或设置强口令")
-			} else {
-				addCheck("S03B", "访问控制", "访问控制", "空口令账户检查", "OK", "未发现空口令账户", "")
-			}
-
-			// sudo 权限分离
-			var sudoRisk []string
-			for _, line := range sec["SUDOERS_RISK"] {
-				if t := strings.TrimSpace(line); t != "" {
-					sudoRisk = append(sudoRisk, t)
-				}
-			}
-			if len(sudoRisk) > 0 {
-				addCheck("S03C", "访问控制", "访问控制", "sudo 权限分离检查", "WARN", "存在宽泛 sudo 规则: "+strings.Join(sudoRisk, "; "), "按运维/安全/审计角色拆分 sudo 权限，避免简单 ALL=(ALL) NOPASSWD: ALL")
-			} else {
-				addCheck("S03C", "访问控制", "访问控制", "sudo 权限分离检查", "OK", "未发现除 sysadmin 外的宽泛 NOPASSWD/ALL 规则（已默认允许 sysadmin 免密 sudo）", "")
-			}
-
-			// umask
-			umaskVal := strings.Join(sec["UMASK"], "")
-			if umaskVal == "" || !strings.Contains(umaskVal, "027") && !strings.Contains(umaskVal, "077") {
-				addCheck("S03D", "访问控制", "访问控制", "默认 umask 策略", "WARN", fmt.Sprintf("login.defs: %s", umaskVal), "在 /etc/login.defs 设置 UMASK 027 或更严格")
-			} else {
-				addCheck("S03D", "访问控制", "访问控制", "默认 umask 策略", "OK", umaskVal, "")
-			}
-		}
-
-		if want("audit") {
-			auditOK := svcKV["auditd"] == "active"
-			logOK := svcKV["journald"] == "active"
-			if !auditOK || !logOK {
-				addCheck("S09", "安全审计", "安全审计", "审计与系统日志服务", "WARN", fmt.Sprintf("auditd=%s, journald=%s", svcKV["auditd"], svcKV["journald"]), "systemctl enable --now auditd systemd-journald")
-			} else {
-				addCheck("S09", "安全审计", "安全审计", "审计与系统日志服务", "OK", "auditd=active, systemd-journald=active", "")
-			}
-			rules := parseInt(svcKV["audit_rules"], 0)
-			if rules == 0 {
-				addCheck("S09B", "安全审计", "安全审计", "审计规则覆盖", "WARN", "auditctl -l 规则数为 0", "配置审计规则覆盖文件删除、sudoers 变更、用户/用户组修改")
-			} else {
-				addCheck("S09B", "安全审计", "安全审计", "审计规则覆盖", "OK", fmt.Sprintf("已配置 %d 条审计规则", rules), "")
-			}
-		}
-
-		if want("intrusion") {
-			// 防火墙
-			fwOn := svcKV["firewalld"] == "active" || svcKV["ufw"] == "active" || parseInt(svcKV["iptables_rules"], 0) > 3
-			selinux := svcKV["selinux"]
-			if selinux == "" {
-				selinux = "N/A"
-			}
-			if !fwOn {
-				addCheck("S08", "入侵防范", "入侵防范", "主机防火墙状态", "WARN", fmt.Sprintf("firewalld=%s, ufw=%s, SELinux=%s", svcKV["firewalld"], svcKV["ufw"], selinux), "systemctl enable --now firewalld")
-			} else {
-				addCheck("S08", "入侵防范", "入侵防范", "主机防火墙状态", "OK", fmt.Sprintf("已启用 (firewalld=%s, ufw=%s, SELinux=%s, AppArmor=%s)", svcKV["firewalld"], svcKV["ufw"], selinux, svcKV["apparmor"]), "")
-			}
-
-			// 遗留高危服务
-			var dangerSvcs []string
-			for _, s := range sec["DANGER_SVC"] {
-				if t := strings.TrimSpace(s); t != "" {
-					dangerSvcs = append(dangerSvcs, t)
-				}
-			}
-			if len(dangerSvcs) > 0 {
-				addCheck("S11", "入侵防范", "入侵防范", "高危遗留服务", "CRIT", "已启用: "+strings.Join(dangerSvcs, ", "), "systemctl disable --now <服务名>")
-			} else {
-				addCheck("S11", "入侵防范", "入侵防范", "高危遗留服务", "OK", "未启用 telnet/rsh/tftp 等高危服务", "")
-			}
-
-			// 高危端口全网监听
-			exposedSet := map[string]bool{}
-			var exposed []string
-			dockerExposed := false
-			for _, line := range sec["LISTEN"] {
-				fields := strings.Fields(line)
-				if len(fields) < 2 {
-					continue
-				}
-				if m := reListen.FindStringSubmatch(fields[1]); len(m) == 3 {
-					portNum, _ := strconv.Atoi(m[2])
-					if svcName, ok := highRiskPorts[portNum]; ok {
-						label := fmt.Sprintf("%d(%s)", portNum, svcName)
-						if !exposedSet[label] {
-							exposedSet[label] = true
-							exposed = append(exposed, label)
-							if portNum == 2375 {
-								dockerExposed = true
-							}
-						}
-					}
-				}
-			}
-			if len(exposed) > 0 {
-				lvl := "WARN"
-				if dockerExposed {
-					lvl = "CRIT"
-				}
-				addCheck("S12", "入侵防范", "入侵防范", "数据库/中间件全网监听", lvl, "监听 0.0.0.0/:: : "+strings.Join(exposed, ", "), "绑定内网地址并配置防火墙源 IP 白名单")
-			} else {
-				addCheck("S12", "入侵防范", "入侵防范", "数据库/中间件全网监听", "OK", "未发现高危中间件端口暴露至全网", "")
-			}
-
-			// SSH 源地址限制
-			allowUsers := ""
-			for _, line := range sec["SSHD"] {
-				if strings.HasPrefix(strings.ToLower(strings.TrimSpace(line)), "allowusers") || strings.HasPrefix(strings.ToLower(strings.TrimSpace(line)), "denyusers") {
-					allowUsers += line + "; "
-				}
-			}
-			if strings.TrimSpace(allowUsers) == "" {
-				addCheck("S13", "入侵防范", "入侵防范", "SSH 访问源地址限制", "WARN", "未配置 AllowUsers/DenyUsers 或 hosts.allow 限制", "在 sshd_config 配置 AllowUsers 限定来源，或使用防火墙白名单")
-			} else {
-				addCheck("S13", "入侵防范", "入侵防范", "SSH 访问源地址限制", "OK", allowUsers, "")
-			}
-		}
-
-		if want("mgmt") {
-			// 等保三级集中管控要求：时间同步（rsyslog 远端采集与 514 集中日志汇聚已独立至 rsyslogs 智能日志服务软件）
-			ntpOK := svcKV["chronyd"] == "active" || svcKV["ntpd"] == "active" || cfgKV["ntp_sync"] == "yes"
-			if !ntpOK {
-				addCheck("S15", "集中管控", "集中管控", "统一时钟同步", "WARN", fmt.Sprintf("chronyd=%s, ntpd=%s, synced=%s", svcKV["chronyd"], svcKV["ntpd"], cfgKV["ntp_sync"]), "systemctl enable --now chronyd")
-			} else {
-				addCheck("S15", "集中管控", "集中管控", "统一时钟同步", "OK", fmt.Sprintf("chronyd=%s, synced=%s", svcKV["chronyd"], cfgKV["ntp_sync"]), "")
+				addCheck("D18C", "配置", "", "会话超时与默认 umask", "OK",
+					fmt.Sprintf("TMOUT=%ds, SSH ClientAliveInterval=%ds, UMASK=%s", tmout, cai, umaskStr), "")
 			}
 		}
 	}
@@ -1775,19 +2014,24 @@ func evaluateHost(h Host, raw string, th Thresholds, latencyMS int64, fp string,
 	}
 
 	details := map[string]any{
-		"top_procs":      cleanLines(sec["TOP_PROCS"]),
-		"listen_ports":   cleanLines(sec["LISTEN"]),
-		"conn_stat":      cleanLines(sec["CONN_STAT"]),
-		"net_dev_errors": cleanLines(sec["NET_DEV"]),
-		"oom_events":     cleanLines(sec["OOM_EVENTS"]),
-		"sys_err_log":    cleanLines(sec["SYS_ERR_LOG"]),
-		"logged_users":   cleanLines(sec["LOGGED_USERS"]),
-		"failed_logins":  parseInt(strings.Join(sec["FAILED_LOGINS"], ""), 0),
-		"var_log_size":   strings.Join(cleanLines(sec["LOG_SIZE"]), ""),
-		"ntp_sync":       cfgKV["ntp_sync"],
-		"ulimit_n":       cfgKV["ulimit_n"],
-		"file_nr":        cfgKV["file_nr"],
-		"ro_mounts":      cleanLines(sec["RO_MOUNTS"]),
+		"top_procs":       cleanLines(sec["TOP_PROCS"]),
+		"listen_ports":    cleanLines(sec["LISTEN"]),
+		"conn_stat":       cleanLines(sec["CONN_STAT"]),
+		"net_dev_errors":  cleanLines(sec["NET_DEV"]),
+		"oom_events":      cleanLines(sec["OOM_EVENTS"]),
+		"sys_err_log":     cleanLines(sec["SYS_ERR_LOG"]),
+		"logged_users":    cleanLines(sec["LOGGED_USERS"]),
+		"failed_logins":   parseInt(strings.Join(sec["FAILED_LOGINS"], ""), 0),
+		"var_log_size":    strings.Join(cleanLines(sec["LOG_SIZE"]), ""),
+		"ntp_sync":        cfgKV["ntp_sync"],
+		"ulimit_n":        cfgKV["ulimit_n"],
+		"file_nr":         cfgKV["file_nr"],
+		"ro_mounts":       cleanLines(sec["RO_MOUNTS"]),
+		"ips":             sysKV["IPS"],
+		"os_id":           sysKV["OS_ID"],
+		"os_ver":          sysKV["OS_VER"],
+		"latest_kernel":   kbootKV["LATEST_KERNEL"],
+		"last_patch_days": parseInt(patchKV["LAST_PATCH_DAYS"], -1),
 	}
 
 	return HostResult{
@@ -1868,6 +2112,25 @@ func inspectHost(h Host, hostMap map[string]Host, th Thresholds, timeout time.Du
 	}
 	defer wrap.Close()
 
+	if taskType == "compliance" {
+		script := buildRemoteComplianceScript(catSet)
+		stdout, stderr, err := runRemoteScript(wrap.target, script, timeout+60*time.Second)
+		if !strings.Contains(stdout, "===COMPLIANCE_ROWS===") {
+			msg := strings.TrimSpace(stderr)
+			if msg == "" && err != nil {
+				msg = err.Error()
+			}
+			if msg == "" {
+				msg = "远程合规检测脚本输出为空"
+			}
+			return HostResult{
+				Key: fmt.Sprintf("%s:%d", h.IP, h.Port), HostID: h.ID, Group: h.Group, Name: h.Name, IP: h.IP, Port: h.Port,
+				Status: "FAIL", Reachable: false, Error: msg, Fingerprint: wrap.fingerprint, CritCnt: 1, Disks: []DiskInfo{}, Checks: []CheckItem{},
+			}
+		}
+		return evaluateComplianceScriptOutput(h, stdout, time.Since(start).Milliseconds(), wrap.fingerprint)
+	}
+
 	stdout, stderr, err := runRemoteScript(wrap.target, collectScript, timeout+20*time.Second)
 	if !strings.Contains(stdout, "===SYS===") {
 		msg := strings.TrimSpace(stderr)
@@ -1913,9 +2176,14 @@ func compareBaseline(cur RunRecord, base *RunRecord) DiffResult {
 			if !ok {
 				continue
 			}
-			if rank[item.Level] > rank[oi.Level] {
+			rCur, okCur := rank[item.Level]
+			rOld, okOld := rank[oi.Level]
+			if !okCur || !okOld {
+				continue
+			}
+			if rCur > rOld {
 				res.Worse = append(res.Worse, fmt.Sprintf("%s (%s) [%s] %s: %s -> %s", c.Name, c.IP, item.ID, item.Title, oi.Level, item.Level))
-			} else if rank[item.Level] < rank[oi.Level] {
+			} else if rCur < rOld {
 				res.Better = append(res.Better, fmt.Sprintf("%s (%s) [%s] %s: %s -> %s", c.Name, c.IP, item.ID, item.Title, oi.Level, item.Level))
 			}
 		}
@@ -1923,7 +2191,7 @@ func compareBaseline(cur RunRecord, base *RunRecord) DiffResult {
 	return res
 }
 
-// ---------------------- 安全加固（等保三级在线修改 + sudo 提权） ----------------------
+// ---------------------- 安全加固（等保合规执行标准 GB/T 22239-2019 在线修改 + sudo 提权） ----------------------
 
 type HardenFix struct {
 	Title  string
@@ -1932,6 +2200,156 @@ type HardenFix struct {
 }
 
 var hardenFixes = map[string]HardenFix{
+	// ===== 等保合规执行标准 GB/T 22239-2019 检查项在线加固 =====
+	"1.2": {
+		Title:  "配置密码复杂度策略（pwquality）",
+		Impact: "在 /etc/security/pwquality.conf 中配置 minlen=8 与 minclass=3。仅影响后续新建账户与修改密码操作，不影响存量口令登录。",
+		Build: func(string) string {
+			return `mkdir -p /etc/security/pwquality.conf.d && printf '%s\n' 'minlen = 8' 'minclass = 3' > /etc/security/pwquality.conf.d/99-gb22239.conf && chmod 644 /etc/security/pwquality.conf.d/99-gb22239.conf && echo DONE`
+		},
+	},
+	"1.3": {
+		Title:  "收紧密码最大有效期（90 天）",
+		Impact: "修改 /etc/login.defs 中 PASS_MAX_DAYS 为 90。影响新建用户及后续改密周期，长期未改密的存量账号需配合 chage 调整并注意过期风险。",
+		Build: func(string) string {
+			return `(grep -qE '^[[:space:]]*PASS_MAX_DAYS' /etc/login.defs && sed -i 's/^[[:space:]]*PASS_MAX_DAYS.*/PASS_MAX_DAYS   90/' /etc/login.defs || echo 'PASS_MAX_DAYS   90' >> /etc/login.defs) && echo DONE`
+		},
+	},
+	"1.4": {
+		Title:  "配置密码最短使用周期（1 天）",
+		Impact: "修改 /etc/login.defs 中 PASS_MIN_DAYS 为 1，防止用户修改密码后立即改回原口令。",
+		Build: func(string) string {
+			return `(grep -qE '^[[:space:]]*PASS_MIN_DAYS' /etc/login.defs && sed -i 's/^[[:space:]]*PASS_MIN_DAYS.*/PASS_MIN_DAYS   1/' /etc/login.defs || echo 'PASS_MIN_DAYS   1' >> /etc/login.defs) && echo DONE`
+		},
+	},
+	"1.5": {
+		Title:  "配置密码到期提醒（7 天）",
+		Impact: "修改 /etc/login.defs 中 PASS_WARN_AGE 为 7，密码到期前 7 天登录时提前提示，无业务中断风险。",
+		Build: func(string) string {
+			return `(grep -qE '^[[:space:]]*PASS_WARN_AGE' /etc/login.defs && sed -i 's/^[[:space:]]*PASS_WARN_AGE.*/PASS_WARN_AGE   7/' /etc/login.defs || echo 'PASS_WARN_AGE   7' >> /etc/login.defs) && echo DONE`
+		},
+	},
+	"1.11": {
+		Title:  "配置登录连接超时自动退出",
+		Impact: "写入 /etc/profile.d/tmout.sh（TMOUT=600）并配置 SSH ClientAliveInterval=300、ClientAliveCountMax=2。空闲会话超时会被自动断开，可能影响长时间交互式手动任务。",
+		Build: func(string) string {
+			return `printf '%s\n' 'export TMOUT=600' 'readonly TMOUT' > /etc/profile.d/tmout.sh && chmod 644 /etc/profile.d/tmout.sh && (grep -q '^ClientAliveInterval' /etc/ssh/sshd_config && sed -i 's/^ClientAliveInterval.*/ClientAliveInterval 300/' /etc/ssh/sshd_config || echo 'ClientAliveInterval 300' >> /etc/ssh/sshd_config) && (grep -q '^ClientAliveCountMax' /etc/ssh/sshd_config && sed -i 's/^ClientAliveCountMax.*/ClientAliveCountMax 2/' /etc/ssh/sshd_config || echo 'ClientAliveCountMax 2' >> /etc/ssh/sshd_config) && (sshd -t && (systemctl reload sshd 2>/dev/null || systemctl reload ssh 2>/dev/null) || true); echo DONE`
+		},
+	},
+	"1.16": {
+		Title:  "禁止 root 直接 SSH 远程登录",
+		Impact: "将 /etc/ssh/sshd_config 中 PermitRootLogin 设为 no 并重载 sshd。若运维依赖 root 直接 SSH 登录将被拒绝，请务必先确认普通运维用户（如 sysadmin）+sudo 可正常登录提权。",
+		Build: func(string) string {
+			return `(grep -qE '^#*PermitRootLogin' /etc/ssh/sshd_config && sed -i 's/^#*PermitRootLogin.*/PermitRootLogin no/' /etc/ssh/sshd_config || echo 'PermitRootLogin no' >> /etc/ssh/sshd_config) && sshd -t && (systemctl reload sshd 2>/dev/null || systemctl reload ssh 2>/dev/null || true) && echo DONE`
+		},
+	},
+	"2.6": {
+		Title:  "限制 su 命令访问范围（pam_wheel）",
+		Impact: "在 /etc/pam.d/su 中启用 pam_wheel.so use_uid。启用后仅 wheel/root 组成员可使用 su 切换用户，请确认运维账号已加入对应特权组。",
+		Build: func(string) string {
+			return `cp -a /etc/pam.d/su /etc/pam.d/su.bak.gb22239 2>/dev/null; (grep -qE '^[[:space:]]*auth[[:space:]]+required[[:space:]]+pam_wheel\.so' /etc/pam.d/su || (sed -i 's/^#[[:space:]]*\(auth[[:space:]]*required[[:space:]]*pam_wheel\.so.*\)/\1/' /etc/pam.d/su; grep -qE '^[[:space:]]*auth[[:space:]]+required[[:space:]]+pam_wheel\.so' /etc/pam.d/su || echo 'auth required pam_wheel.so use_uid' >> /etc/pam.d/su)) && echo DONE`
+		},
+	},
+	"2.8": {
+		Title:  "收紧用户默认 umask 为 027",
+		Impact: "将 /etc/login.defs 中 UMASK 设为 027 并写入 /etc/profile.d/umask.sh。新建文件将对其他用户无权限，请确认无共享目录业务依赖 022 权限。",
+		Build: func(string) string {
+			return `(grep -qE '^[[:space:]]*UMASK' /etc/login.defs && sed -i 's/^[[:space:]]*UMASK.*/UMASK           027/' /etc/login.defs || echo 'UMASK           027' >> /etc/login.defs) && printf '%s\n' 'umask 027' > /etc/profile.d/umask.sh && chmod 644 /etc/profile.d/umask.sh && echo DONE`
+		},
+	},
+	"2.10": {
+		Title:  "修正关键系统文件权限与属主",
+		Impact: "将 /etc/passwd、/etc/shadow、/etc/group、/etc/gshadow、/etc/sudoers、/etc/login.defs、/etc/ssh/sshd_config、/etc/audit/auditd.conf 与 grub.cfg 权限收紧为标准基线值。",
+		Build: func(string) string {
+			return `chmod 644 /etc/passwd /etc/group /etc/login.defs && chmod 600 /etc/shadow /etc/gshadow /etc/ssh/sshd_config && chmod 440 /etc/sudoers && (chmod 640 /etc/audit/auditd.conf 2>/dev/null || true) && (chmod 600 /boot/grub2/grub.cfg /boot/grub/grub.cfg 2>/dev/null || true) && echo DONE`
+		},
+	},
+	"3.2": {
+		Title:  "启用 auditd 审计服务并开机自启",
+		Impact: "启动并设置 auditd 开机自启。开启审计会带来少量磁盘 I/O 与日志占用，请确认 /var/log/audit 空间充足。",
+		Build: func(string) string {
+			return `systemctl enable --now auditd && echo DONE`
+		},
+	},
+	"3.3": {
+		Title:  "启用 rsyslog / syslog-ng 日志服务",
+		Impact: "启动并设置 rsyslog 或 syslog-ng 开机自启，保障系统日志持续落盘。",
+		Build: func(string) string {
+			return `(systemctl enable --now rsyslog 2>/dev/null || systemctl enable --now syslog-ng 2>/dev/null) && echo DONE`
+		},
+	},
+	"3.10": {
+		Title:  "配置关键文件与删除行为审计规则",
+		Impact: "在 /etc/audit/rules.d/99-gb22239.rules 中写入 passwd/shadow/group/gshadow/sudoers/sshd_config/pam.d/su/sudo 及文件删除系统调用审计规则并加载。",
+		Build: func(string) string {
+			return `mkdir -p /etc/audit/rules.d && printf '%s\n' '-w /etc/passwd -p wa -k identity' '-w /etc/shadow -p wa -k identity' '-w /etc/group -p wa -k identity' '-w /etc/gshadow -p wa -k identity' '-w /etc/sudoers -p wa -k scope' '-w /etc/ssh/sshd_config -p wa -k sshd' '-w /etc/pam.d -p wa -k pam' '-w /usr/bin/sudo -p x -k priv_cmd' '-w /bin/su -p x -k priv_cmd' '-a always,exit -F arch=b64 -S unlink,unlinkat,rename,renameat -F auid>=1000 -F auid!=4294967295 -k delete' > /etc/audit/rules.d/99-gb22239.rules && (augenrules --load 2>/dev/null || service auditd restart 2>/dev/null || systemctl restart auditd 2>/dev/null || true) && echo DONE`
+		},
+	},
+	"4.6": {
+		Title:  "启用主机防火墙",
+		Impact: "启用 firewalld 或 ufw 默认可能阻断未放行的业务端口。操作前请务必放行 SSH(22) 及核心业务端口，避免业务中断。",
+		Build: func(string) string {
+			return `(systemctl enable --now firewalld 2>/dev/null || (ufw allow 22/tcp 2>/dev/null; ufw --force enable 2>/dev/null)) && echo DONE`
+		},
+	},
+	"6.1": {
+		Title:  "应用内核安全基线参数",
+		Impact: "写入 /etc/sysctl.d/99-gb22239.conf（关闭 IP 转发/重定向/源路由，启用 SYN Cookie/ASLR=2/dmesg_restrict/ptrace_scope=1 等）并加载。若该主机为容器宿主机或路由器，请勿关闭 ip_forward。",
+		Build: func(string) string {
+			return `printf '%s\n' 'net.ipv4.ip_forward = 0' 'net.ipv6.conf.all.forwarding = 0' 'net.ipv4.conf.all.accept_redirects = 0' 'net.ipv4.conf.default.accept_redirects = 0' 'net.ipv4.conf.all.send_redirects = 0' 'net.ipv4.conf.all.accept_source_route = 0' 'net.ipv4.conf.all.log_martians = 1' 'net.ipv4.conf.all.rp_filter = 1' 'net.ipv4.icmp_echo_ignore_broadcasts = 1' 'net.ipv4.icmp_ignore_bogus_error_responses = 1' 'net.ipv4.tcp_syncookies = 1' 'kernel.randomize_va_space = 2' 'fs.suid_dumpable = 0' 'kernel.dmesg_restrict = 1' 'kernel.kptr_restrict = 1' 'kernel.yama.ptrace_scope = 1' > /etc/sysctl.d/99-gb22239.conf && sysctl --system >/dev/null 2>&1; echo DONE`
+		},
+	},
+	"6.4": {
+		Title:  "关闭 IPv4/IPv6 路由转发",
+		Impact: "设置 net.ipv4.ip_forward=0 与 net.ipv6.conf.all.forwarding=0。若主机运行 Docker/K8s 或充当网关/NAT 节点请勿执行，否则将导致容器或转发网络中断。",
+		Build: func(string) string {
+			return `printf '%s\n' 'net.ipv4.ip_forward = 0' 'net.ipv6.conf.all.forwarding = 0' > /etc/sysctl.d/99-gb22239-forward.conf && sysctl -w net.ipv4.ip_forward=0 && (sysctl -w net.ipv6.conf.all.forwarding=0 2>/dev/null || true) && echo DONE`
+		},
+	},
+	"6.5": {
+		Title:  "启用 SYN Cookie 防护",
+		Impact: "设置 net.ipv4.tcp_syncookies=1 并持久化，用于抵御 SYN Flood 攻击，通常不影响正常业务。",
+		Build: func(string) string {
+			return `echo 'net.ipv4.tcp_syncookies = 1' > /etc/sysctl.d/99-gb22239-syncookies.conf && sysctl -w net.ipv4.tcp_syncookies=1 && echo DONE`
+		},
+	},
+	"6.6": {
+		Title:  "限制核心转储（Core Dump）",
+		Impact: "设置 fs.suid_dumpable=0 并在 /etc/security/limits.d/99-core.conf 中配置 * hard core 0。应用崩溃时将不再生成 core 文件。",
+		Build: func(string) string {
+			return `mkdir -p /etc/security/limits.d && echo '* hard core 0' > /etc/security/limits.d/99-core.conf && echo 'fs.suid_dumpable = 0' > /etc/sysctl.d/99-gb22239-coredump.conf && sysctl -w fs.suid_dumpable=0 && echo DONE`
+		},
+	},
+	"6.7": {
+		Title:  "启用完全地址空间布局随机化（ASLR）",
+		Impact: "设置 kernel.randomize_va_space=2 并持久化，提高内存漏洞利用难度，对绝大多数应用透明。",
+		Build: func(string) string {
+			return `echo 'kernel.randomize_va_space = 2' > /etc/sysctl.d/99-gb22239-aslr.conf && sysctl -w kernel.randomize_va_space=2 && echo DONE`
+		},
+	},
+	"6.8": {
+		Title:  "限制 ptrace 进程调试",
+		Impact: "设置 kernel.yama.ptrace_scope=1 并持久化。非父子进程将无法通过 gdb/strace 附加调试，排障需 root 权限。",
+		Build: func(string) string {
+			return `echo 'kernel.yama.ptrace_scope = 1' > /etc/sysctl.d/99-gb22239-ptrace.conf && sysctl -w kernel.yama.ptrace_scope=1 && echo DONE`
+		},
+	},
+	"6.11": {
+		Title:  "收紧 GRUB 配置文件权限",
+		Impact: "将 /boot/grub2/grub.cfg 或 /boot/grub/grub.cfg 权限收紧为 600；内核引导参数 audit=1 建议维护窗口人工确认后更新 grub。",
+		Build: func(string) string {
+			return `(chmod 600 /boot/grub2/grub.cfg 2>/dev/null || chmod 600 /boot/grub/grub.cfg 2>/dev/null || chmod 600 /boot/grub/grub.conf 2>/dev/null) && echo DONE`
+		},
+	},
+	"9.4": {
+		Title:  "禁止 root 远程登录（清理共享特权登录风险）",
+		Impact: "将 PermitRootLogin 设为 no 并重载 sshd。请先确保普通运维账户（如 sysadmin）+sudo 可正常远程登录。",
+		Build: func(string) string {
+			return `(grep -qE '^#*PermitRootLogin' /etc/ssh/sshd_config && sed -i 's/^#*PermitRootLogin.*/PermitRootLogin no/' /etc/ssh/sshd_config || echo 'PermitRootLogin no' >> /etc/ssh/sshd_config) && sshd -t && (systemctl reload sshd 2>/dev/null || systemctl reload ssh 2>/dev/null || true) && echo DONE`
+		},
+	},
+
+	// ===== 兼容旧批次历史编号（S02 ~ S11） =====
 	"S02": {
 		Title:  "禁用非必要系统账户的登录 Shell",
 		Impact: "将系统内置账户的登录 Shell 改为 /sbin/nologin（sysadmin 已按要求忽略）。若这些账户被服务或定时任务用于执行命令，可能影响相关业务，请确认后再操作。",
@@ -2211,6 +2629,7 @@ func (srv *Server) triggerInspection(hostIDs []string, categories []string, task
 			DurationMS: time.Since(startAll).Milliseconds(),
 			Results:    results,
 		}
+		populateRunExtraCounts(&rec)
 		err := srv.store.InsertRun(rec, sysCfg.KeepHistory)
 
 		srv.runner.mu.Lock()
@@ -2284,9 +2703,31 @@ func (srv *Server) startScheduler() {
 	}()
 }
 
-// ---------------------- 报告生成（日常详细报告 + 等保三级合规报告） ----------------------
+// ---------------------- 报告生成（日常详细报告 + 等保合规执行标准 GB/T 22239-2019 报告） ----------------------
+
+func complianceStatusText(c CheckItem) string {
+	switch c.RawStatus {
+	case "OK":
+		return "合规"
+	case "PART":
+		return "部分合规"
+	case "FAIL":
+		if c.RiskLevel == "高" {
+			return "高风险不合规"
+		}
+		return "不合规"
+	case "MANUAL":
+		return "待人工确认"
+	case "NA":
+		return "不适用"
+	case "NOPERM":
+		return "无法检测"
+	}
+	return c.Level
+}
 
 func buildReportHTML(run RunRecord, prof ReportProfile, mode string) string {
+	populateRunExtraCounts(&run)
 	isDaily := run.TaskType != "compliance"
 	if mode == "daily" {
 		isDaily = true
@@ -2299,13 +2740,13 @@ func buildReportHTML(run RunRecord, prof ReportProfile, mode string) string {
 		if isDaily {
 			title = "Linux 日常巡检详细报告"
 		} else {
-			title = "等保三级合规检测报告"
+			title = "等保合规执行标准 GB/T 22239-2019 检测报告"
 		}
 	} else {
 		if isDaily {
 			title += " · 日常巡检详细报告"
 		} else {
-			title += " · 等保三级合规报告"
+			title += " · 等保合规执行标准 GB/T 22239-2019 报告"
 		}
 	}
 
@@ -2320,8 +2761,9 @@ h3{font-size:14px;margin:16px 0 6px}
 table{width:100%;border-collapse:collapse;margin-top:8px;page-break-inside:auto}
 th,td{padding:7px 9px;border:1px solid #dbe4ee;text-align:left;vertical-align:top}
 th{background:#f1f6fb;font-weight:600}
-.badge{display:inline-block;padding:1px 7px;border-radius:99px;font-size:11px;font-weight:600}
+.badge{display:inline-block;padding:1px 7px;border-radius:99px;font-size:11px;font-weight:600;white-space:nowrap}
 .b-OK{background:#dcfce7;color:#15803d}.b-WARN{background:#fef3c7;color:#b45309}.b-CRIT,.b-FAIL{background:#fee2e2;color:#b91c1c}
+.b-MANUAL{background:#e0f2fe;color:#0369a1}.b-NA{background:#f1f5f9;color:#475569}.b-NOPERM{background:#f3e8ff;color:#6b21a8}
 code{background:#f1f5f9;padding:1px 4px;border-radius:3px;font-family:Consolas,monospace;font-size:11px;word-break:break-all}
 .meta{color:#64748b;font-size:12px;margin:6px 0 14px}
 .kpi{display:flex;gap:12px;flex-wrap:wrap;margin:12px 0}
@@ -2338,7 +2780,7 @@ pre{background:#f8fafc;border:1px solid #e2e8f0;padding:8px;border-radius:4px;wh
 		b.WriteString("巡检人：" + html.EscapeString(prof.Inspector) + " &nbsp; ")
 	}
 	b.WriteString("批次：" + html.EscapeString(run.ID) + " &nbsp; 时间：" + html.EscapeString(run.Time) + " &nbsp; 触发：" + html.EscapeString(run.Trigger) + " &nbsp; ")
-	b.WriteString(fmt.Sprintf("主机 %d / 在线 %d / 失败 %d &nbsp; 严重 %d / 警告 %d / 正常 %d &nbsp; 平均分 %.1f &nbsp; 耗时 %dms",
+	b.WriteString(fmt.Sprintf("主机 %d / 在线 %d / 失败 %d &nbsp; 严重 %d / 警告 %d / 合规 %d &nbsp; 平均分 %.1f &nbsp; 耗时 %dms",
 		run.Total, run.Online, run.Offline, run.CritTotal, run.WarnTotal, run.OkTotal, run.AvgScore, run.DurationMS))
 	b.WriteString("</div>")
 
@@ -2441,45 +2883,71 @@ pre{background:#f8fafc;border:1px solid #e2e8f0;padding:8px;border-radius:4px;wh
 			b.WriteString("</tbody></table>")
 		}
 	} else {
-		// 等保三级合规报告
+		// 等保合规执行标准 GB/T 22239-2019 报告
 		b.WriteString("<div class=\"kpi\">")
-		b.WriteString(fmt.Sprintf("<div>等保三级合规得分<b>%.1f / 100</b></div>", run.AvgScore))
+		b.WriteString(fmt.Sprintf("<div>GB/T 22239-2019 合规率<b>%.1f%%</b></div>", run.AvgScore))
 		b.WriteString(fmt.Sprintf("<div>在线主机<b>%d / %d</b></div>", run.Online, run.Total))
-		b.WriteString(fmt.Sprintf("<div>严重不合规<b style=\"color:#b91c1c\">%d</b></div>", run.CritTotal))
-		b.WriteString(fmt.Sprintf("<div>警告不合规<b style=\"color:#b45309\">%d</b></div>", run.WarnTotal))
+		b.WriteString(fmt.Sprintf("<div>高风险不合规<b style=\"color:#b91c1c\">%d</b></div>", run.CritTotal))
+		b.WriteString(fmt.Sprintf("<div>部分合规 / 中低风险<b style=\"color:#b45309\">%d</b></div>", run.WarnTotal))
 		b.WriteString(fmt.Sprintf("<div>合规项<b style=\"color:#15803d\">%d</b></div>", run.OkTotal))
+		if run.ManualTotal > 0 {
+			b.WriteString(fmt.Sprintf("<div>待人工确认<b style=\"color:#0369a1\">%d</b></div>", run.ManualTotal))
+		}
+		if run.NATotal+run.NoPermTotal > 0 {
+			b.WriteString(fmt.Sprintf("<div>不适用 / 无法检测<b style=\"color:#475569\">%d / %d</b></div>", run.NATotal, run.NoPermTotal))
+		}
 		b.WriteString("</div>")
 
-		b.WriteString("<h2>一、等保三级控制域合规汇总</h2>")
-		domains := []string{"身份鉴别", "访问控制", "安全审计", "入侵防范", "集中管控"}
-		b.WriteString("<table><thead><tr><th>主机</th><th>状态</th><th>健康分</th>")
-		for _, d := range domains {
-			b.WriteString("<th>" + d + "</th>")
+		b.WriteString("<h2>一、等保合规执行标准 GB/T 22239-2019 控制域汇总</h2>")
+		domainSet := map[string]bool{}
+		var domains []string
+		for _, d := range complianceDomains {
+			domainSet[d.Name] = true
+			domains = append(domains, d.Name)
 		}
-		b.WriteString("<th>严重/警告</th></tr></thead><tbody>")
+		// 兼容旧批次可能存在的其他控制域（如“集中管控”）
+		for _, r := range run.Results {
+			for _, c := range r.Checks {
+				if c.Domain != "" && !domainSet[c.Domain] {
+					domainSet[c.Domain] = true
+					domains = append(domains, c.Domain)
+				}
+			}
+		}
+
+		b.WriteString("<table><thead><tr><th>主机</th><th>状态</th><th>合规率</th>")
+		for _, d := range domains {
+			b.WriteString("<th>" + html.EscapeString(d) + "</th>")
+		}
+		b.WriteString("<th>高危/警告</th></tr></thead><tbody>")
 		for _, r := range run.Results {
 			if !r.Reachable {
-				b.WriteString(fmt.Sprintf("<tr><td>%s (%s)</td><td><span class=\"badge b-FAIL\">FAIL</span></td><td>0</td><td colspan=\"%d\">%s</td><td>-</td></tr>",
+				b.WriteString(fmt.Sprintf("<tr><td>%s (%s)</td><td><span class=\"badge b-FAIL\">FAIL</span></td><td>0%%</td><td colspan=\"%d\">%s</td><td>-</td></tr>",
 					html.EscapeString(r.Name), html.EscapeString(r.IP), len(domains), html.EscapeString(r.Error)))
 				continue
 			}
-			b.WriteString(fmt.Sprintf("<tr><td>%s (%s:%d)</td><td><span class=\"badge b-%s\">%s</span></td><td>%d</td>",
+			b.WriteString(fmt.Sprintf("<tr><td>%s (%s:%d)</td><td><span class=\"badge b-%s\">%s</span></td><td>%d%%</td>",
 				html.EscapeString(r.Name), html.EscapeString(r.IP), r.Port, r.Status, r.Status, r.Score))
 			for _, d := range domains {
-				okCnt, badCnt := 0, 0
+				okCnt, badCnt, manualCnt := 0, 0, 0
 				for _, c := range r.Checks {
 					if c.Domain == d {
-						if c.Level == "OK" {
+						switch c.Level {
+						case "OK":
 							okCnt++
-						} else {
+						case "CRIT", "WARN":
 							badCnt++
+						case "MANUAL":
+							manualCnt++
 						}
 					}
 				}
-				if badCnt == 0 && okCnt > 0 {
-					b.WriteString(fmt.Sprintf("<td style=\"color:#15803d\">合规(%d)</td>", okCnt))
-				} else if badCnt > 0 {
+				if badCnt > 0 {
 					b.WriteString(fmt.Sprintf("<td style=\"color:#b91c1c\">不合规(%d)</td>", badCnt))
+				} else if okCnt > 0 {
+					b.WriteString(fmt.Sprintf("<td style=\"color:#15803d\">合规(%d)</td>", okCnt))
+				} else if manualCnt > 0 {
+					b.WriteString(fmt.Sprintf("<td style=\"color:#0369a1\">待确认(%d)</td>", manualCnt))
 				} else {
 					b.WriteString("<td>-</td>")
 				}
@@ -2488,17 +2956,23 @@ pre{background:#f8fafc;border:1px solid #e2e8f0;padding:8px;border-radius:4px;wh
 		}
 		b.WriteString("</tbody></table>")
 
-		b.WriteString("<h2>二、等保三级逐项核查明细</h2>")
+		b.WriteString("<h2>二、等保合规执行标准 GB/T 22239-2019 逐项核查明细</h2>")
 		for _, r := range run.Results {
 			if !r.Reachable {
 				continue
 			}
-			b.WriteString(fmt.Sprintf("<h3>%s（%s:%d）— 合规分 %d</h3>", html.EscapeString(r.Name), html.EscapeString(r.IP), r.Port, r.Score))
-			b.WriteString("<table><thead><tr><th>编号</th><th>控制域</th><th>检查项</th><th>合规状态</th><th>当前核查结果</th><th>整改建议命令</th></tr></thead><tbody>")
+			b.WriteString(fmt.Sprintf("<h3>%s（%s:%d）— 合规率 %d%%（合规 %d / 高危 %d / 警告 %d / 待确认 %d）</h3>",
+				html.EscapeString(r.Name), html.EscapeString(r.IP), r.Port, r.Score, r.OkCnt, r.CritCnt, r.WarnCnt, r.ManualCnt))
+			b.WriteString("<table><thead><tr><th>编号</th><th>控制域</th><th>检查项</th><th>等级</th><th>合规状态</th><th>当前核查结果</th><th>整改建议</th></tr></thead><tbody>")
 			for _, c := range r.Checks {
-				b.WriteString(fmt.Sprintf("<tr><td>%s</td><td>%s</td><td>%s</td><td><span class=\"badge b-%s\">%s</span></td><td>%s</td><td>%s</td></tr>",
+				riskTxt := c.RiskLevel
+				if riskTxt == "" {
+					riskTxt = "-"
+				}
+				b.WriteString(fmt.Sprintf("<tr><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td><span class=\"badge b-%s\">%s</span></td><td>%s</td><td>%s</td></tr>",
 					html.EscapeString(c.ID), html.EscapeString(c.Domain), html.EscapeString(c.Title),
-					c.Level, c.Level, strings.ReplaceAll(html.EscapeString(c.Detail), "\n", "<br>"),
+					html.EscapeString(riskTxt), c.Level, html.EscapeString(complianceStatusText(c)),
+					strings.ReplaceAll(html.EscapeString(c.Detail), "\n", "<br>"),
 					func() string {
 						if c.Advice == "" {
 							return "-"
@@ -2510,7 +2984,7 @@ pre{background:#f8fafc;border:1px solid #e2e8f0;padding:8px;border-radius:4px;wh
 		}
 	}
 
-	b.WriteString("<div class=\"meta\" style=\"margin-top:24px\">由数普智能巡检服务（SUPOOL）生成 · 等保三级合规/日常分离版</div>")
+	b.WriteString("<div class=\"meta\" style=\"margin-top:24px\">由数普智能巡检服务（SUPOOL）生成 · 等保合规执行标准 GB/T 22239-2019 / 日常巡检分离版</div>")
 	b.WriteString("</body></html>")
 	return b.String()
 }
@@ -3026,10 +3500,10 @@ func (srv *Server) handleExportCSV(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="supool-%s.csv"`, run.ID))
 	_, _ = w.Write([]byte("\ufeff"))
 	writer := csv.NewWriter(w)
-	_ = writer.Write([]string{"主机", "IP", "编号", "分类", "控制域", "检查项", "级别", "详情", "整改建议"})
+	_ = writer.Write([]string{"主机", "IP", "编号", "分类", "控制域", "检查项", "风险等级", "级别", "状态", "详情", "整改建议"})
 	for _, hr := range run.Results {
 		for _, c := range hr.Checks {
-			_ = writer.Write([]string{hr.Name, hr.IP, c.ID, c.Cat, c.Domain, c.Title, c.Level, c.Detail, c.Advice})
+			_ = writer.Write([]string{hr.Name, hr.IP, c.ID, c.Cat, c.Domain, c.Title, c.RiskLevel, c.Level, complianceStatusText(c), c.Detail, c.Advice})
 		}
 	}
 	writer.Flush()
@@ -3353,7 +3827,7 @@ func (a *WailsApp) triggerFromTray(taskType string) {
 	label := "日常巡检"
 	if taskType == "compliance" {
 		trigger = "托盘合规"
-		label = "等保三级合规检测"
+		label = "等保合规执行标准GB/T 22239-2019检测"
 	}
 	cnt, err := a.srv.triggerInspection(nil, nil, taskType, trigger)
 	if err != nil {
@@ -3394,10 +3868,10 @@ func buildRunCSVBytes(run RunRecord) []byte {
 	var buf bytes.Buffer
 	buf.WriteString("\ufeff")
 	writer := csv.NewWriter(&buf)
-	_ = writer.Write([]string{"主机", "IP", "编号", "分类", "控制域", "检查项", "级别", "详情", "整改建议"})
+	_ = writer.Write([]string{"主机", "IP", "编号", "分类", "控制域", "检查项", "风险等级", "级别", "状态", "详情", "整改建议"})
 	for _, hr := range run.Results {
 		for _, c := range hr.Checks {
-			_ = writer.Write([]string{hr.Name, hr.IP, c.ID, c.Cat, c.Domain, c.Title, c.Level, c.Detail, c.Advice})
+			_ = writer.Write([]string{hr.Name, hr.IP, c.ID, c.Cat, c.Domain, c.Title, c.RiskLevel, c.Level, complianceStatusText(c), c.Detail, c.Advice})
 		}
 	}
 	writer.Flush()
@@ -3765,7 +4239,7 @@ func main() {
 		if strings.HasPrefix(rec.Trigger, "定时:") || strings.HasPrefix(rec.Trigger, "定时立即:") || strings.HasPrefix(rec.Trigger, "托盘") {
 			kind := "日常巡检"
 			if rec.TaskType == "compliance" {
-				kind = "等保三级合规检测"
+				kind = "等保合规执行标准GB/T 22239-2019检测"
 			}
 			app.showTrayNotification(
 				fmt.Sprintf("数普智能巡检服务 %s完成（%s）", kind, rec.Trigger),
