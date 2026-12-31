@@ -853,11 +853,10 @@
           <button class="btn btn-red" onclick="clearAllNotifications()">清空历史通知</button>
         </div>
       </div>
-      <div class="kpis">
-        <div class="kpi"><div class="label">历史通知总数</div><div class="val" id="ntf-kpi-total">0</div><div class="sub">SQLite 持久化保存</div></div>
-        <div class="kpi"><div class="label">待确认通知</div><div class="val" id="ntf-kpi-unread" style="color:var(--warn)">0</div><div class="sub">未手动点击确认</div></div>
-        <div class="kpi"><div class="label">告警 / 错误通知</div><div class="val" id="ntf-kpi-alert" style="color:var(--crit)">0</div><div class="sub">含警告与执行失败</div></div>
-        <div class="kpi"><div class="label">右侧自动消失时长</div><div class="val" id="ntf-kpi-ttl" style="color:var(--primary)">60 秒</div><div class="sub">后台固化策略 · 支持手动确认</div></div>
+      <div class="kpi-grid">
+        <div class="kpi"><div class="lbl">历史通知总数</div><div class="val" id="ntf-kpi-total">0</div><div class="sub">SQLite 持久化保存</div></div>
+        <div class="kpi"><div class="lbl">待确认通知</div><div class="val" id="ntf-kpi-unread" style="color:var(--warn)">0</div><div class="sub">未手动点击确认</div></div>
+        <div class="kpi"><div class="lbl">告警 / 错误通知</div><div class="val" id="ntf-kpi-alert" style="color:var(--crit)">0</div><div class="sub">含警告与执行失败</div></div>
       </div>
       <div class="card" style="overflow-x:auto">
         <div class="row" style="margin-bottom:12px">
@@ -1497,11 +1496,9 @@ function renderNotifications() {
   const totalEl = document.getElementById('ntf-kpi-total');
   const unreadEl = document.getElementById('ntf-kpi-unread');
   const alertEl = document.getElementById('ntf-kpi-alert');
-  const ttlEl = document.getElementById('ntf-kpi-ttl');
   if (totalEl) totalEl.textContent = String(list.length);
   if (unreadEl) unreadEl.textContent = String(list.filter(n => !n.acknowledged).length);
   if (alertEl) alertEl.textContent = String(list.filter(n => n.level === 'warn' || n.level === 'error').length);
-  if (ttlEl) ttlEl.textContent = `${STATE.notify_auto_close_sec || NOTIFY_AUTO_CLOSE_SEC || 60} 秒`;
 
   const activeSrc = srcSel ? srcSel.value : '';
   const filtered = list.filter(n => {
@@ -1518,12 +1515,21 @@ function renderNotifications() {
   tb.innerHTML = filtered.map(n => {
     const meta = notifyLevelMeta(n.level);
     const preview = (n.message || '').length > 140 ? (n.message.slice(0, 140) + '...') : (n.message || '-');
+    const refs = extractNotificationRefs(n.message || '', n.title || '');
+    const inlineDetailBtn = (refs.batchId || refs.aiId)
+      ? `<button class="btn btn-sm" style="flex-shrink:0" onclick="openNotificationFullDetail('${esc(n.id)}')">详细内容</button>`
+      : '';
     return `<tr style="${n.acknowledged ? '' : 'background:#f8fbff'}">
       <td style="white-space:nowrap;font-size:12px;color:var(--muted)">${esc(n.created_at)}</td>
       <td style="white-space:nowrap"><span class="badge ${meta.badge}">${meta.label}</span></td>
       <td style="white-space:nowrap"><span class="badge" style="background:#eef5fc;color:#1b6ca8">${esc(n.source || '系统')}</span></td>
       <td><b>${esc(n.title)}</b></td>
-      <td style="white-space:pre-line;max-width:420px;word-break:break-word">${esc(preview)}</td>
+      <td style="max-width:460px;word-break:break-word">
+        <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:8px">
+          <div style="white-space:pre-line;flex:1">${esc(preview)}</div>
+          ${inlineDetailBtn}
+        </div>
+      </td>
       <td style="white-space:nowrap">${n.acknowledged
         ? `<span class="badge b-OK">已确认</span>${n.ack_at ? `<div style="font-size:11px;color:var(--muted);margin-top:2px">${esc(n.ack_at)}</div>` : ''}`
         : '<span class="badge b-WARN">待确认</span>'}</td>
@@ -1536,10 +1542,40 @@ function renderNotifications() {
   }).join('') || '<tr><td colspan="7" style="text-align:center;color:var(--muted)">暂无历史通知记录</td></tr>';
 }
 
+function extractNotificationRefs(text, fallbackText) {
+  const findIn = (s) => {
+    const str = String(s || '');
+    const aiMatch = str.match(/\b(AI_\d{14}_[A-Z0-9]{4})\b/);
+    const aiId = aiMatch ? aiMatch[1] : '';
+    const cleaned = aiId ? str.replace(aiId, '') : str;
+    const batchMatch = cleaned.match(/(?:^|[^A-Za-z0-9_])(\d{14}_[A-Z0-9]{4})(?=$|[^A-Za-z0-9_])/);
+    const batchId = batchMatch ? batchMatch[1] : '';
+    return { batchId, aiId };
+  };
+  const primary = findIn(text);
+  const secondary = findIn(fallbackText);
+  return {
+    batchId: primary.batchId || secondary.batchId,
+    aiId: primary.aiId || secondary.aiId
+  };
+}
+
+let ACTIVE_NTF_RUN_DETAIL = null;
+
 function viewNotificationDetail(id) {
   const n = (STATE.notifications || []).find(x => x.id === id);
   if (!n) return;
+  ACTIVE_NTF_RUN_DETAIL = null;
   const meta = notifyLevelMeta(n.level);
+  const rawLines = String(n.message || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+  const entriesHtml = rawLines.length
+    ? rawLines.map((line, idx) => `
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 10px;${idx < rawLines.length - 1 ? 'border-bottom:1px dashed var(--border);' : ''}">
+        <div style="flex:1;white-space:pre-wrap;word-break:break-word;font-family:Consolas,'Microsoft YaHei',monospace;font-size:13px;line-height:1.65">${esc(line)}</div>
+        <button class="btn btn-sm" style="flex-shrink:0" onclick="openNotificationEntryDetail('${esc(n.id)}', ${idx})">详细内容</button>
+      </div>
+    `).join('')
+    : '<div style="padding:10px 12px;color:var(--muted);font-size:13px">(无详细内容)</div>';
   const body = `
     <div class="kv-grid">
       <div><b>通知标题：</b>${esc(n.title)}</div>
@@ -1550,9 +1586,271 @@ function viewNotificationDetail(id) {
       <div><b>通知 ID：</b><code>${esc(n.id)}</code></div>
     </div>
     <h4 style="margin:10px 0 6px;color:var(--primary)">完整通知内容</h4>
-    <pre style="white-space:pre-wrap;word-break:break-word;background:#f8fafc;border:1px solid var(--border);padding:12px 14px;border-radius:6px;font-size:13px;line-height:1.7;margin:0">${esc(n.message || '(无详细内容)')}</pre>
+    <div style="background:#f8fafc;border:1px solid var(--border);border-radius:6px;padding:2px 4px">${entriesHtml}</div>
+    <div id="ntf-entry-detail-box" style="margin-top:12px"></div>
   `;
   openDetailModal(`通知详情 · ${n.title}`, body, `${n.source || '系统'} · ${n.created_at}`, n.acknowledged ? '' : '标记已确认', n.acknowledged ? null : () => ackNotification(n.id, false));
+}
+
+async function openNotificationFullDetail(id) {
+  viewNotificationDetail(id);
+  await openNotificationEntryDetail(id, 0);
+}
+
+async function openNotificationEntryDetail(id, lineIdx) {
+  const n = (STATE.notifications || []).find(x => x.id === id);
+  if (!n) return;
+  let box = document.getElementById('ntf-entry-detail-box');
+  if (!box) {
+    viewNotificationDetail(id);
+    box = document.getElementById('ntf-entry-detail-box');
+  }
+  if (!box) return;
+
+  const rawLines = String(n.message || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+  const entryText = rawLines[lineIdx] || n.message || '';
+  const refs = extractNotificationRefs(entryText, `${n.title || ''} ${n.message || ''}`);
+
+  if (refs.batchId) {
+    box.innerHTML = `<div style="padding:12px;border:1px solid var(--border);border-radius:6px;background:#f8fafc;color:var(--muted);font-size:13px">正在加载批次 <code>${esc(refs.batchId)}</code> 的详细内容...</div>`;
+    try {
+      const res = await fetch('/api/run/detail?id=' + encodeURIComponent(refs.batchId));
+      const d = await res.json();
+      if (!res.ok || !d.run) {
+        box.innerHTML = `
+          <div style="padding:12px 14px;border:1px solid #fcd34d;background:#fffbeb;border-radius:6px;font-size:13px">
+            <div style="font-weight:700;color:var(--warn);margin-bottom:4px">未找到批次 ${esc(refs.batchId)} 的历史记录</div>
+            <div style="color:#475569">该巡检/合规批次可能已被手动删除或超出最大历史保留批次数。</div>
+            <div style="margin-top:6px;color:#334155">原始通知条目：<code>${esc(entryText)}</code></div>
+          </div>`;
+        return;
+      }
+      ACTIVE_NTF_RUN_DETAIL = d.run;
+      renderNotificationRunDetail(d.run, 'ALL');
+      box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      return;
+    } catch (e) {
+      box.innerHTML = `<div style="padding:12px;border:1px solid #fca5a5;background:#fef2f2;color:var(--crit);border-radius:6px;font-size:13px">加载批次详细内容失败：${esc(e.message || '网络异常')}</div>`;
+      return;
+    }
+  }
+
+  if (refs.aiId) {
+    let rec = (STATE.ai_reviews || []).find(r => r.id === refs.aiId);
+    if (!rec) {
+      try {
+        const res = await fetch('/api/ai/reviews');
+        const d = await res.json();
+        if (d.ok && Array.isArray(d.reviews)) {
+          STATE.ai_reviews = d.reviews;
+          rec = d.reviews.find(r => r.id === refs.aiId);
+        }
+      } catch (e) {}
+    }
+    if (!rec) {
+      box.innerHTML = `
+        <div style="padding:12px 14px;border:1px solid #fcd34d;background:#fffbeb;border-radius:6px;font-size:13px">
+          <div style="font-weight:700;color:var(--warn);margin-bottom:4px">未找到 AI 意见报告 ${esc(refs.aiId)}</div>
+          <div style="color:#475569">该 AI 意见报告可能已被删除。</div>
+        </div>`;
+      return;
+    }
+    renderNotificationAIReviewDetail(rec);
+    box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    return;
+  }
+
+  // 普通通知条目详细内容视图
+  const segments = entryText.split(/\s*·\s*/).filter(Boolean);
+  const segHtml = segments.length > 1
+    ? `<div class="kv-grid" style="margin-top:8px">${segments.map((seg, i) => `<div><b>条目要点 ${i + 1}：</b>${esc(seg)}</div>`).join('')}</div>`
+    : '';
+  box.innerHTML = `
+    <div style="border:1px solid #bfdbfe;background:#f8fbff;border-radius:6px;padding:12px 14px">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px">
+        <h4 style="margin:0;color:var(--primary)">条目详细内容</h4>
+        <button class="btn btn-gray btn-sm" onclick="copyNotificationEntryText('${esc(n.id)}', ${lineIdx})">复制内容</button>
+      </div>
+      <div class="kv-grid" style="margin-bottom:8px">
+        <div><b>来源模块：</b>${esc(n.source || '系统')}</div>
+        <div><b>通知标题：</b>${esc(n.title || '-')}</div>
+        <div><b>触发时间：</b>${esc(n.created_at || '-')}</div>
+        <div><b>条目序号：</b>第 ${lineIdx + 1} 条 / 共 ${Math.max(1, rawLines.length)} 条</div>
+      </div>
+      ${segHtml}
+      <pre style="white-space:pre-wrap;word-break:break-word;background:#fff;border:1px solid var(--border);padding:10px 12px;border-radius:5px;font-size:13px;line-height:1.7;margin:0">${esc(entryText || '(无详细内容)')}</pre>
+    </div>`;
+  box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+function copyNotificationEntryText(id, lineIdx) {
+  const n = (STATE.notifications || []).find(x => x.id === id);
+  if (!n) return;
+  const rawLines = String(n.message || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+  const entryText = rawLines[lineIdx] || n.message || '';
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(entryText).then(
+      () => appNotify('success', '已复制条目内容', '通知条目详细内容已复制到剪贴板。', '通知中心'),
+      () => appNotify('warn', '复制失败', '当前环境未授予剪贴板权限，请手动选中复制。', '通知中心')
+    );
+  }
+}
+
+function ntfCheckLevelInfo(c, isComp) {
+  const lv = c.level || 'OK';
+  const cls = lv === 'CRIT' ? 'b-CRIT' : lv === 'WARN' ? 'b-WARN' : lv === 'MANUAL' ? 'b-MANUAL' : lv === 'NA' ? 'b-NA' : lv === 'NOPERM' ? 'b-NOPERM' : 'b-OK';
+  let label = c.raw_status || '';
+  if (!label) {
+    if (lv === 'CRIT') label = isComp ? '不合规' : '严重';
+    else if (lv === 'WARN') label = isComp ? '部分合规' : '警告';
+    else if (lv === 'MANUAL') label = '待人工确认';
+    else if (lv === 'NA') label = '不适用';
+    else if (lv === 'NOPERM') label = '无法检测';
+    else label = isComp ? '合规' : '正常';
+  }
+  const rank = lv === 'CRIT' ? 0 : lv === 'WARN' ? 1 : lv === 'NOPERM' ? 2 : lv === 'MANUAL' ? 3 : lv === 'OK' ? 4 : 5;
+  return { cls, label, rank };
+}
+
+function renderNotificationRunDetail(run, levelFilter) {
+  const box = document.getElementById('ntf-entry-detail-box');
+  if (!box || !run) return;
+  const isComp = run.task_type === 'compliance';
+  const typeLabel = isComp ? '等保合规检测' : '日常运维巡检';
+  const results = Array.isArray(run.results) ? run.results : [];
+
+  const allRows = [];
+  results.forEach(hr => {
+    (hr.checks || []).forEach(c => {
+      allRows.push({ hr, c, info: ntfCheckLevelInfo(c, isComp) });
+    });
+  });
+  allRows.sort((a, b) => a.info.rank - b.info.rank || String(a.hr.name).localeCompare(String(b.hr.name)) || String(a.c.id).localeCompare(String(b.c.id)));
+
+  const shownRows = levelFilter === 'BAD'
+    ? allRows.filter(x => x.c.level === 'CRIT' || x.c.level === 'WARN' || x.c.level === 'NOPERM')
+    : levelFilter === 'CRIT'
+      ? allRows.filter(x => x.c.level === 'CRIT')
+      : levelFilter === 'WARN'
+        ? allRows.filter(x => x.c.level === 'WARN')
+        : allRows;
+
+  const hostRowsHtml = results.map(hr => `
+    <tr>
+      <td><b>${esc(hr.name)}</b><div style="font-size:11px;color:var(--muted)">${esc(hr.ip)}:${hr.port || 22}</div></td>
+      <td>${esc(hr.group || '默认分组')}</td>
+      <td>${hr.reachable ? '<span class="badge b-OK">在线</span>' : `<span class="badge b-CRIT">离线</span><div style="font-size:11px;color:var(--crit)">${esc(hr.error || '')}</div>`}</td>
+      <td><b>${hr.score ?? 0}</b></td>
+      <td><span style="color:var(--crit)">${hr.crit_cnt || 0}</span> / <span style="color:var(--warn)">${hr.warn_cnt || 0}</span> / <span style="color:var(--ok)">${hr.ok_cnt || 0}</span></td>
+      <td style="font-size:12px;color:var(--muted)">${esc((hr.sys && hr.sys.os) || '-')}</td>
+    </tr>
+  `).join('') || '<tr><td colspan="6" style="color:var(--muted);text-align:center">无主机记录</td></tr>';
+
+  const checkRowsHtml = shownRows.map(({ hr, c, info }) => `
+    <tr>
+      <td style="white-space:nowrap"><b>${esc(hr.name)}</b><div style="font-size:11px;color:var(--muted)">${esc(hr.ip)}</div></td>
+      <td style="white-space:nowrap"><code>${esc(c.id || '-')}</code></td>
+      <td style="white-space:nowrap">${esc(isComp ? (c.domain || c.cat || '-') : (c.cat || c.domain || '-'))}</td>
+      <td><b>${esc(c.title || '-')}</b></td>
+      <td style="white-space:nowrap"><span class="badge ${info.cls}">${esc(info.label)}</span></td>
+      <td style="white-space:pre-wrap;word-break:break-word;font-size:12.5px">${esc(c.detail || '-')}</td>
+      <td style="white-space:pre-wrap;word-break:break-word;font-size:12.5px;color:#334155">${esc(c.advice || '-')}</td>
+    </tr>
+  `).join('') || '<tr><td colspan="7" style="color:var(--muted);text-align:center">当前筛选条件下无检查项</td></tr>';
+
+  box.innerHTML = `
+    <div style="border:1px solid #bfdbfe;background:#f8fbff;border-radius:6px;padding:14px">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px">
+        <h4 style="margin:0;color:var(--primary)">批次详细内容 · ${esc(run.id)}（${typeLabel}）</h4>
+        <div class="row" style="gap:6px">
+          <button class="btn btn-sm" onclick="closeDetailModal();viewRun('${esc(run.id)}')">前往完整报告页面</button>
+          <button class="btn btn-green btn-sm" onclick="exportWord('${esc(run.task_type || 'daily')}','${esc(run.id)}')">导出批次 Word</button>
+          <button class="btn btn-gray btn-sm" onclick="printReport('${esc(run.task_type || 'daily')}','${esc(run.id)}')">打印批次报告</button>
+        </div>
+      </div>
+      <div class="kv-grid">
+        <div><b>批次编号：</b><code>${esc(run.id)}</code></div>
+        <div><b>任务类型：</b>${typeLabel}</div>
+        <div><b>执行时间：</b>${esc(run.time || '-')}</div>
+        <div><b>触发方式：</b>${esc(run.trigger || '-')}</div>
+        <div><b>受检主机：</b>在线 ${run.online || 0} / 总计 ${run.total || 0} 台</div>
+        <div><b>平均得分：</b><b>${Number(run.avg_score || 0).toFixed(1)}</b> 分</div>
+        <div><b>风险统计：</b><span style="color:var(--crit)">严重 ${run.crit_total || 0}</span> / <span style="color:var(--warn)">警告 ${run.warn_total || 0}</span> / <span style="color:var(--ok)">正常 ${run.ok_total || 0}</span></div>
+        <div><b>检查项总数：</b>${allRows.length} 项</div>
+      </div>
+      <h4 style="margin:10px 0 6px;color:var(--primary)">一、受检主机汇总</h4>
+      <div style="overflow-x:auto;background:#fff;border:1px solid var(--border);border-radius:5px;margin-bottom:12px">
+        <table>
+          <thead><tr><th>主机</th><th>分组</th><th>状态</th><th>得分</th><th>严重/警告/正常</th><th>操作系统</th></tr></thead>
+          <tbody>${hostRowsHtml}</tbody>
+        </table>
+      </div>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:10px 0 6px">
+        <h4 style="margin:0;color:var(--primary)">二、检查项详细内容明细（当前显示 ${shownRows.length} / 共 ${allRows.length} 项）</h4>
+        <div class="row" style="gap:6px">
+          <button class="btn btn-sm ${levelFilter === 'ALL' ? '' : 'btn-gray'}" onclick="filterNotificationRunChecks('ALL')">全部 (${allRows.length})</button>
+          <button class="btn btn-sm ${levelFilter === 'BAD' ? '' : 'btn-gray'}" onclick="filterNotificationRunChecks('BAD')">仅异常 (${allRows.filter(x => x.c.level === 'CRIT' || x.c.level === 'WARN' || x.c.level === 'NOPERM').length})</button>
+          <button class="btn btn-sm ${levelFilter === 'CRIT' ? 'btn-red' : 'btn-gray'}" onclick="filterNotificationRunChecks('CRIT')">严重 (${allRows.filter(x => x.c.level === 'CRIT').length})</button>
+          <button class="btn btn-sm ${levelFilter === 'WARN' ? '' : 'btn-gray'}" onclick="filterNotificationRunChecks('WARN')">警告 (${allRows.filter(x => x.c.level === 'WARN').length})</button>
+        </div>
+      </div>
+      <div style="overflow-x:auto;background:#fff;border:1px solid var(--border);border-radius:5px">
+        <table>
+          <thead><tr><th>主机</th><th>编号</th><th>${isComp ? '控制域' : '分类'}</th><th>检查项</th><th>级别</th><th>检测结果详情</th><th>整改建议</th></tr></thead>
+          <tbody>${checkRowsHtml}</tbody>
+        </table>
+      </div>
+    </div>`;
+}
+
+function filterNotificationRunChecks(levelFilter) {
+  if (ACTIVE_NTF_RUN_DETAIL) renderNotificationRunDetail(ACTIVE_NTF_RUN_DETAIL, levelFilter);
+}
+
+function renderNotificationAIReviewDetail(rec) {
+  const box = document.getElementById('ntf-entry-detail-box');
+  if (!box || !rec) return;
+  const badgeCls = rec.risk_level === 'HIGH' ? 'b-CRIT' : (rec.risk_level === 'MEDIUM' || rec.risk_level === 'LOW' ? 'b-WARN' : 'b-OK');
+  const items = Array.isArray(rec.items) ? rec.items : [];
+  const itemsHtml = items.map((it, idx) => `
+    <tr>
+      <td>${idx + 1}</td>
+      <td style="white-space:nowrap"><span class="badge ${it.level === 'CRIT' ? 'b-CRIT' : 'b-WARN'}">${esc(it.priority || it.level || '-')}</span></td>
+      <td style="white-space:nowrap"><code>${esc(it.check_id || '-')}</code></td>
+      <td><b>${esc(it.title || '-')}</b><div style="font-size:11px;color:var(--muted)">${esc(it.host || '-')} · ${esc(it.domain || '-')}</div></td>
+      <td style="white-space:pre-wrap;word-break:break-word;font-size:12.5px">${esc(it.current_detail || '-')}</td>
+      <td style="white-space:pre-wrap;word-break:break-word;font-size:12.5px">${esc(it.fix_steps || '-')}</td>
+    </tr>
+  `).join('') || '<tr><td colspan="6" style="color:var(--muted);text-align:center">无异常修改意见</td></tr>';
+
+  box.innerHTML = `
+    <div style="border:1px solid #d8b4fe;background:#faf5ff;border-radius:6px;padding:14px">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px">
+        <h4 style="margin:0;color:#6b21a8">AI 意见报告详细内容 · ${esc(rec.id)}</h4>
+        <div class="row" style="gap:6px">
+          <button class="btn btn-sm" onclick="closeDetailModal();openAIReviewReport('${esc(rec.id)}')">前往 AI 分析页面</button>
+          <button class="btn btn-green btn-sm" onclick="exportAIWord('${esc(rec.id)}')">导出 AI Word</button>
+          <button class="btn btn-gray btn-sm" onclick="printAIReview('${esc(rec.id)}')">打印 AI 报告</button>
+        </div>
+      </div>
+      <div class="kv-grid">
+        <div><b>报告编号：</b><code>${esc(rec.id)}</code></div>
+        <div><b>分析引擎：</b>${esc(rec.model || '-')}</div>
+        <div><b>评估范围：</b>${esc(rec.scope || '-')}</div>
+        <div><b>风险等级：</b><span class="badge ${badgeCls}">${esc(rec.risk_level || 'PASS')}</span></div>
+        <div><b>生成时间：</b>${esc(rec.created_at || '-')}</div>
+        <div><b>关联批次：</b><code>${esc(rec.run_id || '-')}</code></div>
+      </div>
+      <h4 style="margin:10px 0 6px;color:var(--primary)">总体评估结论</h4>
+      <div style="background:#fff;border:1px solid var(--border);border-radius:5px;padding:10px 12px;font-size:13px;line-height:1.7;margin-bottom:10px">${esc(rec.summary || '-')}</div>
+      <h4 style="margin:10px 0 6px;color:var(--primary)">逐项修改意见（共 ${items.length} 项）</h4>
+      <div style="overflow-x:auto;background:#fff;border:1px solid var(--border);border-radius:5px">
+        <table>
+          <thead><tr><th>#</th><th>优先级</th><th>编号</th><th>检查项 / 主机</th><th>当前结果</th><th>修改意见</th></tr></thead>
+          <tbody>${itemsHtml}</tbody>
+        </table>
+      </div>
+    </div>`;
 }
 
 async function ackNotification(id, ackAll) {
