@@ -593,9 +593,21 @@
       </div>
 
       <div class="card" style="overflow-x:auto">
-        <div class="card-title">历史 AI 合规评估记录</div>
+        <div class="row" style="justify-content:space-between;margin-bottom:10px">
+          <div class="card-title" style="margin:0">所有 AI 意见历史记录（含合规评估与安全加固单条定向意见）<span id="ai-hist-cnt" style="font-size:12px;font-weight:400;color:var(--muted)"></span></div>
+          <div class="row">
+            <select id="ai-hist-risk" style="width:130px" onchange="renderAICompliance()">
+              <option value="">全部风险</option>
+              <option value="HIGH">HIGH</option>
+              <option value="MEDIUM">MEDIUM</option>
+              <option value="LOW">LOW</option>
+              <option value="PASS">PASS</option>
+            </select>
+            <input id="ai-hist-kw" placeholder="搜索 AI 报告编号 / 主机 / 摘要" style="width:240px" oninput="renderAICompliance()">
+          </div>
+        </div>
         <table>
-          <thead><tr><th>评估时间</th><th>范围</th><th>引擎 / 模型</th><th>风险等级</th><th>评估摘要</th><th>耗时</th><th>操作</th></tr></thead>
+          <thead><tr><th>报告编号</th><th>评估时间</th><th>范围 / 对象</th><th>引擎 / 模型</th><th>风险等级</th><th>评估摘要</th><th>耗时</th><th>操作</th></tr></thead>
           <tbody id="ai-reviews-tbody"></tbody>
         </table>
       </div>
@@ -723,7 +735,7 @@
       <div class="page-head">
         <div>
           <h2>历史报告</h2>
-          <div class="page-sub">保留最近批次，日常巡检报告详细展示系统/资源/进程/端口/日志/安全基线；合规报告按等保合规九大控制域展示</div>
+          <div class="page-sub">统一归档日常巡检、等保合规与 AI 意见报告（AI 报告命名规则：AI_年月日时间_4位随机字母），支持导出 Word 与打印</div>
         </div>
         <button class="btn btn-gray" onclick="loadState(true)">刷新</button>
       </div>
@@ -731,14 +743,15 @@
         <div class="row" style="margin-bottom:10px">
           <label style="margin:0">类型：</label>
           <select id="hist-type-filter" style="width:180px" onchange="renderHistory()">
-            <option value="">全部</option>
+            <option value="">全部报告</option>
             <option value="daily">日常巡检</option>
             <option value="compliance">等保合规</option>
+            <option value="ai">AI 意见报告</option>
           </select>
-          <input id="hist-keyword" placeholder="批次 / 触发方式 / 关键词" style="width:240px" oninput="renderHistory()">
+          <input id="hist-keyword" placeholder="批次 / AI报告编号 / 范围 / 关键词" style="width:260px" oninput="renderHistory()">
         </div>
         <table>
-          <thead><tr><th>批次</th><th>类型</th><th>执行时间</th><th>触发</th><th>主机</th><th>严重/警告/正常</th><th>平均分</th><th>基线</th><th>操作</th></tr></thead>
+          <thead><tr><th>批次 / 报告编号</th><th>类型</th><th>执行时间</th><th>触发 / 范围</th><th>主机 / 建议数</th><th>严重/警告/正常 · 风险</th><th>均分 / 耗时</th><th>基线</th><th>操作</th></tr></thead>
           <tbody id="history-tbody"></tbody>
         </table>
       </div>
@@ -2851,9 +2864,9 @@ async function generateSingleHardenAdvice(hostKey, checkId, btn) {
       `}
     `;
     openDetailModal(
-      `AI 修改意见 · [${a.check_id}] ${a.title}`,
+      `AI 修改意见 · ${a.id} · [${a.check_id}] ${a.title}`,
       structuredBlock,
-      `${a.host_name} (${a.host_ip}) · ${a.host_os || 'Linux'} · 引擎：${a.model}`,
+      `报告编号 ${a.id} · ${a.host_name} (${a.host_ip}) · ${a.host_os || 'Linux'} · 引擎：${a.model}`,
       '复制修改意见',
       () => {
         navigator.clipboard?.writeText(LAST_SINGLE_ADVICE_MD).then(
@@ -2862,7 +2875,13 @@ async function generateSingleHardenAdvice(hostKey, checkId, btn) {
         );
       }
     );
-    appNotify('success', `AI 修改意见已生成 · [${a.check_id}]`, `已针对 ${a.host_name}（${a.host_os || 'Linux'}）的「${a.title}」生成定向修改意见（引擎：${a.model}）。`, '安全加固');
+    if (d.review) {
+      if (!Array.isArray(STATE.ai_reviews)) STATE.ai_reviews = [];
+      STATE.ai_reviews = [d.review, ...STATE.ai_reviews.filter(x => x.id !== d.review.id)];
+      renderAICompliance();
+      renderHistory();
+    }
+    appNotify('success', `AI 修改意见已保存 · ${a.id}`, `已针对 ${a.host_name}（${a.host_os || 'Linux'}）的「${a.title}」生成定向修改意见并保存至历史报告与 AI 历史记录（引擎：${a.model}）。`, '安全加固');
   } catch (e) {
     appNotify('error', 'AI 生成修改意见异常', e.message || '网络或服务异常', '安全加固');
   } finally {
@@ -3131,33 +3150,77 @@ async function deleteSchedule(id) {
   await loadState(true);
 }
 
-// ================= 历史报告 =================
+// ================= 历史报告（含日常巡检、等保合规与 AI 意见报告） =================
 function renderHistory() {
-  const list = STATE.history || [];
+  const runList = (STATE.history || []).map(h => ({
+    kind: h.task_type === 'compliance' ? 'compliance' : 'daily',
+    id: h.id,
+    time: h.time || '',
+    raw: h
+  }));
+  const aiList = (STATE.ai_reviews || []).map(r => ({
+    kind: 'ai',
+    id: r.id,
+    time: r.created_at || '',
+    raw: r
+  }));
+  const merged = [...runList, ...aiList].sort((a, b) => String(b.time).localeCompare(String(a.time)));
+
   const typeFilter = document.getElementById('hist-type-filter')?.value || '';
   const kw = (document.getElementById('hist-keyword')?.value || '').trim().toLowerCase();
 
-  const filtered = list.filter(h => {
-    if (typeFilter && h.task_type !== typeFilter) return false;
-    if (kw && !(`${h.id} ${h.trigger} ${h.task_type}`.toLowerCase().includes(kw))) return false;
+  const filtered = merged.filter(item => {
+    if (typeFilter && item.kind !== typeFilter) return false;
+    if (kw) {
+      if (item.kind === 'ai') {
+        const r = item.raw;
+        if (!(`${r.id} ${r.created_at} ${r.scope} ${r.model} ${r.summary} ai`.toLowerCase().includes(kw))) return false;
+      } else {
+        const h = item.raw;
+        if (!(`${h.id} ${h.time} ${h.trigger} ${h.task_type}`.toLowerCase().includes(kw))) return false;
+      }
+    }
     return true;
   });
 
-  document.getElementById('history-tbody').innerHTML = filtered.map(h => `<tr>
-    <td><b>${esc(h.id)}</b></td>
-    <td><span class="badge" style="background:${h.task_type==='compliance'?'#e0f2fe':'#f0fdf4'};color:${h.task_type==='compliance'?'#0369a1':'#15803d'}">${h.task_type==='compliance'?'等保合规':'日常巡检'}</span></td>
-    <td>${esc(h.time)}</td><td>${esc(h.trigger)}</td><td>${h.total}</td>
-    <td><span style="color:var(--crit)">${h.crit_total}</span> / <span style="color:var(--warn)">${h.warn_total}</span> / <span style="color:var(--ok)">${h.ok_total||0}</span></td>
-    <td><b>${h.avg_score}</b></td>
-    <td>${h.id === STATE.baseline_run_id ? '<span class="badge b-OK">基准</span>' : '-'}</td>
-    <td class="row" style="gap:5px">
-      <button class="btn btn-sm" onclick="viewRun('${esc(h.id)}')">详情</button>
-      <button class="btn btn-green btn-sm" onclick="exportWord('${esc(h.task_type)}','${esc(h.id)}')">导出Word</button>
-      <button class="btn btn-gray btn-sm" onclick="printReport('${esc(h.task_type)}','${esc(h.id)}')">打印</button>
-      <button class="btn btn-gray btn-sm" onclick="setBaseline('${esc(h.id)}')">设为基线</button>
-      <button class="btn btn-red btn-sm" onclick="deleteRun('${esc(h.id)}')">删除</button>
-    </td>
-  </tr>`).join('') || '<tr><td colspan="9" style="color:var(--muted)">暂无历史报告</td></tr>';
+  document.getElementById('history-tbody').innerHTML = filtered.map(item => {
+    if (item.kind === 'ai') {
+      const r = item.raw;
+      const badgeCls = r.risk_level === 'HIGH' ? 'b-CRIT' : (r.risk_level === 'MEDIUM' || r.risk_level === 'LOW' ? 'b-WARN' : 'b-OK');
+      return `<tr>
+        <td><b>${esc(r.id)}</b></td>
+        <td><span class="badge" style="background:#f3e8ff;color:#6b21a8">AI 意见报告</span></td>
+        <td style="white-space:nowrap">${esc(r.created_at)}</td>
+        <td>${esc(r.scope || '-')}<br><small style="color:var(--muted)">${esc(r.model || '')}</small></td>
+        <td>${(r.items || []).length} 条建议</td>
+        <td><span class="badge ${badgeCls}">${esc(r.risk_level || 'PASS')}</span></td>
+        <td><b>${r.duration_ms || 0}ms</b></td>
+        <td>-</td>
+        <td class="row" style="gap:5px;white-space:nowrap">
+          <button class="btn btn-sm" onclick="openAIReviewReport('${esc(r.id)}')">详情</button>
+          <button class="btn btn-green btn-sm" onclick="exportAIWord('${esc(r.id)}')">导出Word</button>
+          <button class="btn btn-gray btn-sm" onclick="printAIReview('${esc(r.id)}')">打印</button>
+          <button class="btn btn-red btn-sm" onclick="deleteAIReview('${esc(r.id)}')">删除</button>
+        </td>
+      </tr>`;
+    }
+    const h = item.raw;
+    return `<tr>
+      <td><b>${esc(h.id)}</b></td>
+      <td><span class="badge" style="background:${h.task_type==='compliance'?'#e0f2fe':'#f0fdf4'};color:${h.task_type==='compliance'?'#0369a1':'#15803d'}">${h.task_type==='compliance'?'等保合规':'日常巡检'}</span></td>
+      <td style="white-space:nowrap">${esc(h.time)}</td><td>${esc(h.trigger)}</td><td>${h.total}</td>
+      <td><span style="color:var(--crit)">${h.crit_total}</span> / <span style="color:var(--warn)">${h.warn_total}</span> / <span style="color:var(--ok)">${h.ok_total||0}</span></td>
+      <td><b>${h.avg_score}</b></td>
+      <td>${h.id === STATE.baseline_run_id ? '<span class="badge b-OK">基准</span>' : '-'}</td>
+      <td class="row" style="gap:5px;white-space:nowrap">
+        <button class="btn btn-sm" onclick="viewRun('${esc(h.id)}')">详情</button>
+        <button class="btn btn-green btn-sm" onclick="exportWord('${esc(h.task_type)}','${esc(h.id)}')">导出Word</button>
+        <button class="btn btn-gray btn-sm" onclick="printReport('${esc(h.task_type)}','${esc(h.id)}')">打印</button>
+        <button class="btn btn-gray btn-sm" onclick="setBaseline('${esc(h.id)}')">设为基线</button>
+        <button class="btn btn-red btn-sm" onclick="deleteRun('${esc(h.id)}')">删除</button>
+      </td>
+    </tr>`;
+  }).join('') || '<tr><td colspan="9" style="color:var(--muted)">暂无历史报告</td></tr>';
 }
 
 async function viewRun(id) {
@@ -3502,22 +3565,35 @@ function renderAICompliance() {
   if (!ACTIVE_AI_REVIEW && list.length > 0) ACTIVE_AI_REVIEW = list[0];
   renderActiveAIReview(ACTIVE_AI_REVIEW);
 
+  const riskFlt = document.getElementById('ai-hist-risk')?.value || '';
+  const kw = (document.getElementById('ai-hist-kw')?.value || '').trim().toLowerCase();
+  const filtered = list.filter(r => {
+    if (riskFlt && r.risk_level !== riskFlt) return false;
+    if (kw && !(`${r.id} ${r.created_at} ${r.scope} ${r.model} ${r.summary}`.toLowerCase().includes(kw))) return false;
+    return true;
+  });
+  const cntEl = document.getElementById('ai-hist-cnt');
+  if (cntEl) cntEl.textContent = `（共 ${filtered.length} / ${list.length} 条）`;
+
   const tb = document.getElementById('ai-reviews-tbody');
   if (tb) {
-    if (!list.length) {
-      tb.innerHTML = '<tr><td colspan="7" style="text-align:center;color:var(--muted)">暂无 AI 合规评估记录，点击上方「AI 一键合规评估及修改意见」生成</td></tr>';
+    if (!filtered.length) {
+      tb.innerHTML = '<tr><td colspan="8" style="text-align:center;color:var(--muted)">暂无 AI 意见历史记录，可在上方点击「AI 一键合规评估及修改意见」或在「安全加固」页面逐条生成</td></tr>';
     } else {
-      tb.innerHTML = list.map(r => {
+      tb.innerHTML = filtered.map(r => {
         const badgeCls = r.risk_level === 'HIGH' ? 'b-CRIT' : (r.risk_level === 'MEDIUM' || r.risk_level === 'LOW' ? 'b-WARN' : 'b-OK');
         return `<tr>
-          <td>${esc(r.created_at)}</td>
+          <td><b>${esc(r.id)}</b></td>
+          <td style="white-space:nowrap;font-size:12px;color:var(--muted)">${esc(r.created_at)}</td>
           <td>${esc(r.scope)}</td>
           <td><code>${esc(r.model)}</code></td>
           <td><span class="badge ${badgeCls}">${esc(r.risk_level)}</span></td>
-          <td style="max-width:340px">${esc(r.summary)}</td>
-          <td>${r.duration_ms || 0} ms</td>
-          <td style="white-space:nowrap">
+          <td style="max-width:300px">${esc(r.summary)}</td>
+          <td style="white-space:nowrap">${r.duration_ms || 0} ms</td>
+          <td class="row" style="gap:5px;white-space:nowrap">
             <button class="btn btn-sm" onclick="selectAIReview('${esc(r.id)}')">查看</button>
+            <button class="btn btn-green btn-sm" onclick="exportAIWord('${esc(r.id)}')">导出Word</button>
+            <button class="btn btn-gray btn-sm" onclick="printAIReview('${esc(r.id)}')">打印</button>
             <button class="btn btn-sm btn-red" onclick="deleteAIReview('${esc(r.id)}')">删除</button>
           </td>
         </tr>`;
@@ -3531,7 +3607,7 @@ function renderActiveAIReview(rec) {
   if (!wrap) return;
   if (!rec) { wrap.style.display = 'none'; return; }
   wrap.style.display = 'block';
-  document.getElementById('ai-res-meta').textContent = ` · ${rec.created_at || ''} · ${rec.model || ''} · ${rec.scope || ''} · 耗时 ${rec.duration_ms || 0}ms`;
+  document.getElementById('ai-res-meta').textContent = ` · 报告编号：${rec.id || '-'} · ${rec.created_at || ''} · ${rec.model || ''} · ${rec.scope || ''} · 耗时 ${rec.duration_ms || 0}ms`;
   const rk = document.getElementById('ai-res-risk');
   rk.textContent = '综合风险：' + (rec.risk_level || 'PASS');
   rk.className = 'badge ' + (rec.risk_level === 'HIGH' ? 'b-CRIT' : (rec.risk_level === 'MEDIUM' || rec.risk_level === 'LOW' ? 'b-WARN' : 'b-OK'));
@@ -3556,7 +3632,7 @@ function renderActiveAIReview(rec) {
         <div style="font-size:12.5px;line-height:1.75">
           <div><b>当前核查结果：</b><code>${esc(it.current_detail)}</code></div>
           <div><b>风险分析：</b>${esc(it.risk_analysis)}</div>
-          <div><b>修改意见：</b>${esc(it.fix_steps)}</div>
+          <div style="white-space:pre-line"><b>修改意见：</b>${esc(it.fix_steps)}</div>
           ${it.fix_command ? `<div><b>参考加固命令：</b><code>${esc(it.fix_command)}</code></div>` : ''}
           ${it.rollback_hint ? `<div style="color:var(--muted)"><b>回滚提示：</b>${esc(it.rollback_hint)}</div>` : ''}
         </div>
@@ -3571,7 +3647,17 @@ function selectAIReview(id) {
   if (found) {
     ACTIVE_AI_REVIEW = found;
     renderActiveAIReview(found);
+    document.getElementById('ai-comp-result-wrap')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
+}
+
+function openAIReviewReport(id) {
+  const found = (STATE.ai_reviews || []).find(r => r.id === id);
+  if (!found) return;
+  ACTIVE_AI_REVIEW = found;
+  switchTab('ai-compliance');
+  renderActiveAIReview(found);
+  document.getElementById('ai-comp-result-wrap')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
 async function quickRunAICompliance(hostKey) {
@@ -3599,7 +3685,8 @@ async function runAICompliance() {
     } else {
       ACTIVE_AI_REVIEW = d.review;
       renderActiveAIReview(d.review);
-      showMsg('ai-comp-msg', true, `AI 合规评估完成（引擎：${d.review.model}，耗时 ${d.review.duration_ms} ms）`);
+      showMsg('ai-comp-msg', true, `AI 合规评估完成 · 报告编号 ${d.review.id}（引擎：${d.review.model}，耗时 ${d.review.duration_ms} ms）`);
+      appNotify('success', `AI 意见报告已保存 · ${d.review.id}`, `范围：${d.review.scope}\n引擎：${d.review.model}\n已同步保存至「历史报告」与「历史 AI 意见记录」。`, 'AI 合规评估');
       await loadState(true);
     }
   } catch (e) {
@@ -3610,10 +3697,10 @@ async function runAICompliance() {
 }
 
 async function deleteAIReview(id) {
-  if (!(await appConfirm('删除 AI 评估记录', '确认删除该条 AI 评估记录？删除后不可恢复。', { danger: true, okText: '确认删除' }))) return;
+  if (!(await appConfirm('删除 AI 意见报告', `确认删除 AI 意见报告 ${id}？删除后不可恢复。`, { danger: true, okText: '确认删除' }))) return;
   await fetch('/api/ai/reviews?id=' + encodeURIComponent(id), { method:'DELETE' });
   if (ACTIVE_AI_REVIEW && ACTIVE_AI_REVIEW.id === id) ACTIVE_AI_REVIEW = null;
-  appNotify('success', '已删除 AI 评估记录', `评估记录 ${id} 已删除。`, 'AI 合规评估');
+  appNotify('success', '已删除 AI 意见报告', `报告 ${id} 已从历史记录移除。`, 'AI 合规评估');
   await loadState(true);
 }
 
@@ -3625,31 +3712,37 @@ function copyAIMarkdown() {
   );
 }
 
-async function exportAIWord() {
-  if (!ACTIVE_AI_REVIEW || !ACTIVE_AI_REVIEW.id) {
-    showMsg('ai-comp-msg', false, '尚无评估内容可导出');
+async function exportAIWord(reviewId) {
+  const target = reviewId
+    ? ((STATE.ai_reviews || []).find(r => r.id === reviewId) || { id: reviewId })
+    : ACTIVE_AI_REVIEW;
+  if (!target || !target.id) {
+    appNotify('warn', '暂无可导出内容', '尚无 AI 意见报告可导出。', '报告导出');
     return;
   }
   try {
     const res = await fetch('/api/dialog/save-ai-word', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ id: ACTIVE_AI_REVIEW.id })
+      body: JSON.stringify({ id: target.id })
     });
     const d = await res.json();
     if (d.canceled) return;
-    if (d.ok) { appNotify('success', 'AI 合规评估 Word 导出成功', '已保存至：\n' + d.path, '报告导出'); return; }
+    if (d.ok) { appNotify('success', `AI 意见 Word 报告导出成功 · ${target.id}`, '已保存至：\n' + d.path, '报告导出'); return; }
     appNotify('error', '导出 Word 失败', d.error || '未知错误', '报告导出');
   } catch (e) {
-    window.location.href = `/api/export/ai-word?id=${encodeURIComponent(ACTIVE_AI_REVIEW.id)}`;
+    window.location.href = `/api/export/ai-word?id=${encodeURIComponent(target.id)}`;
   }
 }
 
-function printAIReview() {
-  const rec = ACTIVE_AI_REVIEW;
-  if (!rec) { showMsg('ai-comp-msg', false, '尚无评估内容可打印'); return; }
+function printAIReview(reviewId) {
+  const rec = reviewId
+    ? (STATE.ai_reviews || []).find(r => r.id === reviewId)
+    : ACTIVE_AI_REVIEW;
+  if (!rec) { appNotify('warn', '暂无可打印内容', '尚无 AI 意见报告可打印。', '报告打印'); return; }
   const prof = STATE.profile || {};
   const nowStr = new Date().toLocaleString('zh-CN', { hour12: false });
   const metaParts = [];
+  metaParts.push('报告编号：' + esc(rec.id || '-'));
   if (prof.org) metaParts.push('单位/部门：' + esc(prof.org));
   if (prof.inspector) metaParts.push('巡检人：' + esc(prof.inspector));
   metaParts.push('范围：' + esc(rec.scope || '-'));
@@ -3681,13 +3774,15 @@ function printAIReview() {
     <div style="display:flex;align-items:center;gap:12px;border-bottom:2px solid #1b6ca8;padding-bottom:10px;margin-bottom:12px">
       <img src="${APP_LOGO_URI}" style="height:40px;width:auto;object-fit:contain;flex-shrink:0" alt="SUPOOL 数普">
       <div>
-        <h2 style="margin:0;border:none;padding:0;font-size:18px;color:#0f172a">AI 等保合规评估及修改意见报告</h2>
+        <h2 style="margin:0;border:none;padding:0;font-size:18px;color:#0f172a">AI 等保合规评估及修改意见报告（${esc(rec.id || '')}）</h2>
         <div style="font-size:12px;color:#64748b;margin-top:3px">${metaParts.join(' · ')}</div>
       </div>
     </div>
     <div class="kv-grid">
+      <div><b>报告编号：</b>${esc(rec.id || '-')}</div>
       <div><b>综合风险等级：</b>${esc(rec.risk_level || 'PASS')}</div>
       <div><b>建议整改项数：</b>${items.length} 条</div>
+      <div><b>关联合规批次：</b>${esc(rec.run_id || '-')}</div>
       <div style="grid-column:1/-1"><b>总体评估结论：</b>${esc(rec.summary || '')}</div>
     </div>
     ${itemsHTML}

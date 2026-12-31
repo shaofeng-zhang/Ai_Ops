@@ -58,7 +58,7 @@ func buildAllDataJSON(store *SQLStore) ([]byte, error) {
 	if err != nil {
 		tickets = []FixTicket{}
 	}
-	aiReviews, err := store.ListAIReviews(10000)
+	aiReviews, err := store.ListAIReviews(0)
 	if err != nil {
 		aiReviews = []AIComplianceReview{}
 	}
@@ -354,8 +354,8 @@ func (d *docxBuilder) bytes() ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-// buildReportDOCX 将日常巡检或等保合规批次生成标准 Word (.docx) 文档
-func buildReportDOCX(run RunRecord, prof ReportProfile, mode string) ([]byte, error) {
+// buildReportDOCX 将日常巡检或等保合规批次生成标准 Word (.docx) 文档（可选附带关联 AI 修改意见）
+func buildReportDOCX(run RunRecord, prof ReportProfile, mode string, aiReviews ...AIComplianceReview) ([]byte, error) {
 	if mode == "" {
 		mode = run.TaskType
 	}
@@ -587,6 +587,35 @@ func buildReportDOCX(run RunRecord, prof ReportProfile, mode string) ([]byte, er
 		}
 	}
 
+	if len(aiReviews) > 0 {
+		doc.addHeading("三、关联 AI 修改意见汇总")
+		for idx, rec := range aiReviews {
+			doc.addSubHeading(fmt.Sprintf("%d. %s · %s · %s（%s）", idx+1, rec.ID, rec.Scope, rec.Model, rec.CreatedAt))
+			if strings.TrimSpace(rec.Summary) != "" {
+				doc.addParagraph("评估摘要："+rec.Summary, "0F172A")
+			}
+			if len(rec.Items) > 0 {
+				aiRows := make([][]string, 0, len(rec.Items))
+				for _, it := range rec.Items {
+					aiRows = append(aiRows, []string{
+						it.Priority,
+						it.Host,
+						fmt.Sprintf("[%s] %s", it.CheckID, it.Title),
+						it.CurrentDetail,
+						it.FixSteps,
+						it.FixCommand,
+					})
+				}
+				doc.addTable(
+					[]string{"优先级", "主机", "检查项", "当前结果", "AI 修改意见", "参考命令"},
+					aiRows,
+					[]int{9, 13, 16, 16, 26, 20},
+					0,
+				)
+			}
+		}
+	}
+
 	return doc.bytes()
 }
 
@@ -640,16 +669,16 @@ func buildAIReviewDOCX(rec AIComplianceReview, prof ReportProfile) ([]byte, erro
 	if prof.Inspector != "" {
 		metaParts = append(metaParts, "巡检人："+prof.Inspector)
 	}
-	metaParts = append(metaParts, "评估时间："+rec.CreatedAt, "分析引擎："+rec.Model, "导出时间："+time.Now().Format("2006-01-02 15:04:05"))
+	metaParts = append(metaParts, "报告编号："+rec.ID, "评估时间："+rec.CreatedAt, "分析引擎："+rec.Model, "导出时间："+time.Now().Format("2006-01-02 15:04:05"))
 	doc.addTitle("AI 等保合规评估与修改意见报告", strings.Join(metaParts, "  |  "))
 
 	doc.addKVGrid([][2]string{
+		{"报告编号", rec.ID},
 		{"评估范围", rec.Scope},
 		{"关联批次", rec.RunID},
 		{"综合风险等级", rec.RiskLevel},
 		{"分析模式 / 模型", fmt.Sprintf("%s (%s)", rec.Mode, rec.Model)},
-		{"待整改建议数", fmt.Sprintf("%d 条", len(rec.Items))},
-		{"评估耗时", fmt.Sprintf("%d ms", rec.DurationMs)},
+		{"待整改建议数 / 耗时", fmt.Sprintf("%d 条 / %d ms", len(rec.Items), rec.DurationMs)},
 	})
 
 	doc.addHeading("一、总体评估摘要")

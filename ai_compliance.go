@@ -142,9 +142,14 @@ func (s *SQLStore) SaveAIConfig(in AIConfig, clearKey bool) {
 	s.SetSetting("ai_config", string(b))
 }
 
+// newAIBatchID 生成 AI 意见报告编号：AI_年月日时间_4位随机大写字母（如 AI_20261231042652_ABCD）
+func newAIBatchID() string {
+	return "AI_" + newBatchID()
+}
+
 func (s *SQLStore) SaveAIReview(rec AIComplianceReview) error {
 	if rec.ID == "" {
-		rec.ID = newID("ai_")
+		rec.ID = newAIBatchID()
 	}
 	if rec.CreatedAt == "" {
 		rec.CreatedAt = time.Now().Format("2006-01-02 15:04:05")
@@ -156,24 +161,13 @@ func (s *SQLStore) SaveAIReview(rec AIComplianceReview) error {
 			summary=excluded.summary, risk_level=excluded.risk_level, items_json=excluded.items_json, markdown=excluded.markdown`,
 		rec.ID, rec.CreatedAt, rec.RunID, rec.Scope, rec.HostFilter, rec.DomainFilter,
 		rec.Mode, rec.Model, rec.RiskLevel, rec.Summary, string(itemsJSON), rec.Markdown, rec.DurationMs)
-	if err != nil {
-		return err
-	}
-	// 仅保留最近 50 条 AI 评估记录
-	_, _ = s.db.Exec(`DELETE FROM ai_reviews WHERE id NOT IN (SELECT id FROM ai_reviews ORDER BY created_at DESC LIMIT 50)`)
-	return nil
+	return err
 }
 
-func (s *SQLStore) ListAIReviews(limit int) ([]AIComplianceReview, error) {
-	if limit <= 0 {
-		limit = 20
-	}
-	rows, err := s.db.Query(`SELECT id, created_at, run_id, scope, host_filter, domain_filter, mode, model, risk_level, summary, items_json, markdown, duration_ms
-		FROM ai_reviews ORDER BY created_at DESC LIMIT ?`, limit)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
+func scanAIReviewRows(rows interface {
+	Next() bool
+	Scan(dest ...any) error
+}) []AIComplianceReview {
 	out := []AIComplianceReview{}
 	for rows.Next() {
 		var r AIComplianceReview
@@ -188,7 +182,39 @@ func (s *SQLStore) ListAIReviews(limit int) ([]AIComplianceReview, error) {
 		}
 		out = append(out, r)
 	}
-	return out, nil
+	return out
+}
+
+func (s *SQLStore) ListAIReviews(limit int) ([]AIComplianceReview, error) {
+	if limit > 0 {
+		rows, err := s.db.Query(`SELECT id, created_at, run_id, scope, host_filter, domain_filter, mode, model, risk_level, summary, items_json, markdown, duration_ms
+			FROM ai_reviews ORDER BY created_at DESC, rowid DESC LIMIT ?`, limit)
+		if err != nil {
+			return nil, err
+		}
+		defer rows.Close()
+		return scanAIReviewRows(rows), nil
+	}
+	rows, err := s.db.Query(`SELECT id, created_at, run_id, scope, host_filter, domain_filter, mode, model, risk_level, summary, items_json, markdown, duration_ms
+		FROM ai_reviews ORDER BY created_at DESC, rowid DESC`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	return scanAIReviewRows(rows), nil
+}
+
+func (s *SQLStore) ListAIReviewsByRunID(runID string) ([]AIComplianceReview, error) {
+	if strings.TrimSpace(runID) == "" {
+		return []AIComplianceReview{}, nil
+	}
+	rows, err := s.db.Query(`SELECT id, created_at, run_id, scope, host_filter, domain_filter, mode, model, risk_level, summary, items_json, markdown, duration_ms
+		FROM ai_reviews WHERE run_id = ? ORDER BY created_at DESC, rowid DESC`, strings.TrimSpace(runID))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	return scanAIReviewRows(rows), nil
 }
 
 func (s *SQLStore) DeleteAIReview(id string) error {
@@ -785,7 +811,7 @@ func generateOfflineComplianceReview(run RunRecord, hostFilter, domainFilter, ch
 	}
 
 	rec := AIComplianceReview{
-		ID:           newID("ai_"),
+		ID:           newAIBatchID(),
 		CreatedAt:    time.Now().Format("2006-01-02 15:04:05"),
 		RunID:        run.ID,
 		Scope:        scope,
@@ -994,7 +1020,7 @@ func (srv *Server) handleAICompliance(w http.ResponseWriter, r *http.Request) {
 func (srv *Server) handleAIReviews(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:
-		list, err := srv.store.ListAIReviews(30)
+		list, err := srv.store.ListAIReviews(0)
 		if err != nil {
 			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 			return
@@ -1107,7 +1133,7 @@ func buildSingleItemOfflineAdvice(runID string, hr HostResult, chk CheckItem, os
 	osNote, verifyCmd := detectOSFamilyNote(osName, osID, chk.ID)
 
 	adv := SingleHardenAdvice{
-		ID:            newID("ha_"),
+		ID:            newAIBatchID(),
 		CreatedAt:     time.Now().Format("2006-01-02 15:04:05"),
 		RunID:         runID,
 		HostKey:       hr.Key,
@@ -1303,6 +1329,55 @@ func (srv *Server) handleAIHardenAdvice(w http.ResponseWriter, r *http.Request) 
 	}
 	adv.DurationMs = time.Since(start).Milliseconds()
 
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "advice": adv})
+	// 将单条定向 AI 修改意见同步保存到所有 AI 意见历史记录及报告中（命名规则：AI_日期时间_4位随机字母）
+	riskLvl := "MEDIUM"
+	if adv.Level == "CRIT" {
+		riskLvl = "HIGH"
+	}
+	fixStepsFull := adv.FixSteps
+	if strings.TrimSpace(adv.OSNote) != "" {
+		fixStepsFull = adv.OSNote + "\n" + fixStepsFull
+	}
+	fixCmdFull := adv.FixCommand
+	if strings.TrimSpace(adv.VerifyCommand) != "" {
+		if fixCmdFull != "" {
+			fixCmdFull += "\n# 验证命令:\n" + adv.VerifyCommand
+		} else {
+			fixCmdFull = adv.VerifyCommand
+		}
+	}
+	aiRec := AIComplianceReview{
+		ID:           adv.ID,
+		CreatedAt:    adv.CreatedAt,
+		RunID:        adv.RunID,
+		Scope:        fmt.Sprintf("单条加固 · %s (%s) · [%s] %s", adv.HostName, adv.HostIP, adv.CheckID, adv.Title),
+		HostFilter:   adv.HostKey,
+		DomainFilter: adv.Domain,
+		Mode:         adv.Mode,
+		Model:        adv.Model,
+		RiskLevel:    riskLvl,
+		Summary:      fmt.Sprintf("针对 %s（%s）单条合规项 [%s] %s 的定向修改意见：%s", adv.HostName, adv.HostOS, adv.CheckID, adv.Title, adv.RiskAnalysis),
+		Items: []AIAdviceItem{
+			{
+				Host:          fmt.Sprintf("%s (%s)", adv.HostName, adv.HostIP),
+				HostKey:       adv.HostKey,
+				CheckID:       adv.CheckID,
+				Domain:        adv.Domain,
+				Title:         adv.Title,
+				Level:         adv.Level,
+				Priority:      adv.Priority,
+				CurrentDetail: adv.CurrentDetail,
+				RiskAnalysis:  adv.RiskAnalysis,
+				FixSteps:      fixStepsFull,
+				FixCommand:    fixCmdFull,
+				RollbackHint:  adv.RollbackHint,
+			},
+		},
+		Markdown:   adv.Markdown,
+		DurationMs: adv.DurationMs,
+	}
+	_ = srv.store.SaveAIReview(aiRec)
+
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "advice": adv, "review": aiRec})
 }
 

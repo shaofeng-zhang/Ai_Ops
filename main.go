@@ -2793,7 +2793,7 @@ func complianceStatusText(c CheckItem) string {
 	return c.Level
 }
 
-func buildReportHTML(run RunRecord, prof ReportProfile, mode string) string {
+func buildReportHTML(run RunRecord, prof ReportProfile, mode string, aiReviews ...AIComplianceReview) string {
 	populateRunExtraCounts(&run)
 	isDaily := run.TaskType != "compliance"
 	if mode == "daily" {
@@ -3051,6 +3051,34 @@ pre{background:#f8fafc;border:1px solid #e2e8f0;padding:8px;border-radius:4px;wh
 		}
 	}
 
+	if len(aiReviews) > 0 {
+		b.WriteString("<h2>三、关联 AI 修改意见汇总</h2>")
+		for idx, rec := range aiReviews {
+			b.WriteString(fmt.Sprintf("<h3>%d. %s · %s · %s（%s）</h3>",
+				idx+1, html.EscapeString(rec.ID), html.EscapeString(rec.Scope), html.EscapeString(rec.Model), html.EscapeString(rec.CreatedAt)))
+			if strings.TrimSpace(rec.Summary) != "" {
+				b.WriteString("<div class=\"meta\">评估摘要：" + html.EscapeString(rec.Summary) + "</div>")
+			}
+			if len(rec.Items) > 0 {
+				b.WriteString("<table><thead><tr><th>优先级</th><th>主机</th><th>检查项</th><th>当前结果</th><th>AI 修改意见</th><th>参考命令</th></tr></thead><tbody>")
+				for _, it := range rec.Items {
+					b.WriteString(fmt.Sprintf("<tr><td><span class=\"badge b-%s\">%s</span></td><td>%s</td><td><b>%s</b> %s</td><td><code>%s</code></td><td>%s</td><td>%s</td></tr>",
+						html.EscapeString(it.Level), html.EscapeString(it.Priority),
+						html.EscapeString(it.Host), html.EscapeString(it.CheckID), html.EscapeString(it.Title),
+						html.EscapeString(it.CurrentDetail),
+						strings.ReplaceAll(html.EscapeString(it.FixSteps), "\n", "<br>"),
+						func() string {
+							if it.FixCommand == "" {
+								return "-"
+							}
+							return "<code>" + strings.ReplaceAll(html.EscapeString(it.FixCommand), "\n", "<br>") + "</code>"
+						}()))
+				}
+				b.WriteString("</tbody></table>")
+			}
+		}
+	}
+
 	b.WriteString("<div class=\"meta\" style=\"margin-top:24px\">由数普智能巡检服务（SUPOOL）生成 · 等保合规 / 日常巡检分离版</div>")
 	b.WriteString("</body></html>")
 	return b.String()
@@ -3175,7 +3203,7 @@ func (srv *Server) handleState(w http.ResponseWriter, r *http.Request) {
 
 	schedules, _ := srv.store.ListSchedules()
 	tickets, _ := srv.store.ListTickets()
-	aiReviews, _ := srv.store.ListAIReviews(20)
+	aiReviews, _ := srv.store.ListAIReviews(0)
 	notifications, _ := srv.store.ListNotifications(0)
 	unreadNotifs := srv.store.CountUnreadNotifications()
 
@@ -3574,7 +3602,11 @@ func (srv *Server) handleReportWord(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusNotFound)
 		return
 	}
-	docx, err := buildReportDOCX(run, srv.store.GetProfile(), mode)
+	var linkedAI []AIComplianceReview
+	if mode == "compliance" {
+		linkedAI, _ = srv.store.ListAIReviewsByRunID(run.ID)
+	}
+	docx, err := buildReportDOCX(run, srv.store.GetProfile(), mode, linkedAI...)
 	if err != nil {
 		http.Error(w, "生成 Word 报告失败: "+err.Error(), http.StatusInternalServerError)
 		return
@@ -3594,7 +3626,11 @@ func (srv *Server) handleReportPrintHTML(w http.ResponseWriter, r *http.Request)
 		http.Error(w, err.Error(), http.StatusNotFound)
 		return
 	}
-	htmlStr := buildReportHTML(run, srv.store.GetProfile(), mode)
+	var linkedAI []AIComplianceReview
+	if mode == "compliance" {
+		linkedAI, _ = srv.store.ListAIReviewsByRunID(run.ID)
+	}
+	htmlStr := buildReportHTML(run, srv.store.GetProfile(), mode, linkedAI...)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	_, _ = w.Write([]byte(htmlStr))
 }
@@ -3629,7 +3665,7 @@ func (srv *Server) handleDetailWord(w http.ResponseWriter, r *http.Request) {
 }
 
 func (srv *Server) findAIReview(id string) (AIComplianceReview, error) {
-	list, err := srv.store.ListAIReviews(500)
+	list, err := srv.store.ListAIReviews(0)
 	if err != nil || len(list) == 0 {
 		return AIComplianceReview{}, errors.New("暂无可导出的 AI 评估记录")
 	}
@@ -3656,7 +3692,7 @@ func (srv *Server) handleAIWord(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "application/vnd.openxmlformats-officedocument.wordprocessingml.document")
-	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="supool-ai-%s.docx"`, sanitizeFilename(rec.ID, "review")))
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s.docx"`, sanitizeFilename(rec.ID, newAIBatchID())))
 	_, _ = w.Write(docx)
 }
 
@@ -4177,7 +4213,11 @@ func newAppMux(app *WailsApp) *http.ServeMux {
 		if !strings.HasSuffix(strings.ToLower(savePath), ".docx") {
 			savePath += ".docx"
 		}
-		docxBytes, err := buildReportDOCX(run, srv.store.GetProfile(), mode)
+		var linkedAI []AIComplianceReview
+		if mode == "compliance" {
+			linkedAI, _ = srv.store.ListAIReviewsByRunID(run.ID)
+		}
+		docxBytes, err := buildReportDOCX(run, srv.store.GetProfile(), mode, linkedAI...)
 		if err != nil {
 			writeJSON(w, http.StatusOK, map[string]any{"ok": false, "error": "生成 Word 报告失败: " + err.Error()})
 			return
@@ -4254,7 +4294,7 @@ func newAppMux(app *WailsApp) *http.ServeMux {
 			writeJSON(w, http.StatusOK, map[string]any{"ok": false, "error": err.Error()})
 			return
 		}
-		defName := fmt.Sprintf("supool-ai-compliance-%s.docx", time.Now().Format("20060102-150405"))
+		defName := sanitizeFilename(rec.ID, newAIBatchID()) + ".docx"
 		savePath, err := wailsrt.SaveFileDialog(app.ctx, wailsrt.SaveDialogOptions{
 			Title:           "导出 AI 合规评估 Word 报告",
 			DefaultFilename: defName,

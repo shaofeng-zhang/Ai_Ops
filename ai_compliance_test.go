@@ -810,3 +810,118 @@ func TestNotificationModulePersistenceAndAPI(t *testing.T) {
 	}
 }
 
+func TestAIOpinionHistoryAndReportIntegration(t *testing.T) {
+	re := regexp.MustCompile(`^AI_\d{14}_[A-Z]{4}$`)
+	for i := 0; i < 16; i++ {
+		id := newAIBatchID()
+		if !re.MatchString(id) {
+			t.Fatalf("AI batch id %q does not match AI_YYYYMMDDHHMMSS_AAAA", id)
+		}
+	}
+
+	tmpDir := t.TempDir()
+	store, err := NewSQLStore(filepath.Join(tmpDir, "ai_report_test.db"))
+	if err != nil {
+		t.Fatalf("NewSQLStore failed: %v", err)
+	}
+	defer store.db.Close()
+
+	compRun := RunRecord{
+		ID:       newBatchID(),
+		Time:     "2026-12-31 11:00:00",
+		TaskType: "compliance",
+		Trigger:  "手动触发",
+		Total:    1,
+		Online:   1,
+		AvgScore: 70,
+		Results: []HostResult{
+			{
+				Key:       "10.0.0.88:22",
+				HostID:    "h88",
+				Name:      "prod-web",
+				IP:        "10.0.0.88",
+				Port:      22,
+				Reachable: true,
+				Score:     70,
+				Sys:       SysInfo{OS: "Ubuntu 24.04 LTS", Kernel: "6.8.0", Arch: "x86_64"},
+				Details:   map[string]any{"os_id": "ubuntu", "os_ver": "24.04"},
+				Checks: []CheckItem{
+					{ID: "1.16", Domain: "身份鉴别", Title: "禁止 root 远程 SSH 登录", Level: "CRIT", RiskLevel: "高", Detail: "PermitRootLogin=yes", Advice: "PermitRootLogin no"},
+				},
+			},
+		},
+	}
+	if err := store.InsertRun(compRun, 50); err != nil {
+		t.Fatalf("InsertRun failed: %v", err)
+	}
+	srv := &Server{store: store, runner: &RunManager{}, defWorkers: 4, defTimeout: 10}
+
+	// 1. 生成单条安全加固 AI 意见 -> 应自动持久化至所有 AI 历史记录，ID 符合 AI_日期时间_4位随机字母
+	rrSingle := httptest.NewRecorder()
+	srv.handleAIHardenAdvice(rrSingle, httptest.NewRequest(http.MethodPost, "/api/ai/harden-advice",
+		bytes.NewBufferString(`{"run_id":"`+compRun.ID+`","host_key":"10.0.0.88:22","check_id":"1.16"}`)))
+	if rrSingle.Code != http.StatusOK {
+		t.Fatalf("handleAIHardenAdvice failed: %d", rrSingle.Code)
+	}
+	var singleResp struct {
+		OK     bool               `json:"ok"`
+		Advice SingleHardenAdvice `json:"advice"`
+		Review AIComplianceReview `json:"review"`
+	}
+	if err := json.Unmarshal(rrSingle.Body.Bytes(), &singleResp); err != nil || !singleResp.OK {
+		t.Fatalf("unexpected single advice resp: %s", rrSingle.Body.String())
+	}
+	if !re.MatchString(singleResp.Advice.ID) || singleResp.Review.ID != singleResp.Advice.ID {
+		t.Fatalf("expected matching AI_ ID, got advice=%q review=%q", singleResp.Advice.ID, singleResp.Review.ID)
+	}
+
+	// 2. 再生成整批 AI 合规评估 -> 两条历史记录都应保留在全量列表中
+	rrBulk := httptest.NewRecorder()
+	srv.handleAICompliance(rrBulk, httptest.NewRequest(http.MethodPost, "/api/ai/compliance",
+		bytes.NewBufferString(`{"run_id":"`+compRun.ID+`","mode":"offline"}`)))
+	var bulkResp struct {
+		OK     bool               `json:"ok"`
+		Review AIComplianceReview `json:"review"`
+	}
+	if err := json.Unmarshal(rrBulk.Body.Bytes(), &bulkResp); err != nil || !bulkResp.OK || !re.MatchString(bulkResp.Review.ID) {
+		t.Fatalf("unexpected bulk AI review resp: %s", rrBulk.Body.String())
+	}
+
+	allAI, err := store.ListAIReviews(0)
+	if err != nil || len(allAI) != 2 {
+		t.Fatalf("expected 2 persisted AI opinions (single + bulk), got %d (err=%v)", len(allAI), err)
+	}
+
+	// 3. 导出独立 AI Word 报告 -> 文件名以 AI_日期时间_4位随机字母.docx 命名且内容含报告编号
+	rrAIWord := httptest.NewRecorder()
+	srv.handleAIWord(rrAIWord, httptest.NewRequest(http.MethodGet, "/api/export/ai-word?id="+singleResp.Advice.ID, nil))
+	if rrAIWord.Code != http.StatusOK {
+		t.Fatalf("handleAIWord failed: %d", rrAIWord.Code)
+	}
+	cd := rrAIWord.Header().Get("Content-Disposition")
+	if !strings.Contains(cd, singleResp.Advice.ID+".docx") {
+		t.Fatalf("expected Content-Disposition to contain %s.docx, got %q", singleResp.Advice.ID, cd)
+	}
+	aiDocXML := readDOCXDocumentXML(t, rrAIWord.Body.Bytes())
+	if !strings.Contains(aiDocXML, singleResp.Advice.ID) {
+		t.Fatalf("AI docx should contain report ID %s", singleResp.Advice.ID)
+	}
+
+	// 4. 导出合规批次 Word 报告与打印 HTML -> 均应自动包含「三、关联 AI 修改意见汇总」及 AI 报告编号
+	rrCompWord := httptest.NewRecorder()
+	srv.handleReportWord(rrCompWord, httptest.NewRequest(http.MethodGet, "/api/report/word?mode=compliance&run_id="+compRun.ID, nil))
+	if rrCompWord.Code != http.StatusOK {
+		t.Fatalf("handleReportWord failed: %d", rrCompWord.Code)
+	}
+	compDocXML := readDOCXDocumentXML(t, rrCompWord.Body.Bytes())
+	if !strings.Contains(compDocXML, "关联 AI 修改意见汇总") || !strings.Contains(compDocXML, singleResp.Advice.ID) || !strings.Contains(compDocXML, bulkResp.Review.ID) {
+		t.Fatalf("compliance Word report missing linked AI modification opinions")
+	}
+
+	rrCompPrint := httptest.NewRecorder()
+	srv.handleReportPrintHTML(rrCompPrint, httptest.NewRequest(http.MethodGet, "/api/report/print-html?mode=compliance&run_id="+compRun.ID, nil))
+	if rrCompPrint.Code != http.StatusOK || !strings.Contains(rrCompPrint.Body.String(), "关联 AI 修改意见汇总") || !strings.Contains(rrCompPrint.Body.String(), singleResp.Advice.ID) {
+		t.Fatalf("compliance Print HTML missing linked AI modification opinions")
+	}
+}
+
