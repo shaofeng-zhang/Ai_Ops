@@ -653,11 +653,10 @@
         </div>
       </div>
 
-      <div class="kpis">
-        <div class="kpi"><div class="label">引擎运行状态</div><div class="val" id="off-kpi-status" style="color:var(--ok)">已就绪</div><div class="sub">本地零联网 · 毫秒级响应</div></div>
-        <div class="kpi"><div class="label">内置专家规则总数</div><div class="val" id="off-kpi-total">109 条</div><div class="sub" id="off-kpi-sub">日常运维 28 项 · 等保合规 81 项</div></div>
-        <div class="kpi"><div class="label">OS 发行版适配</div><div class="val" style="color:var(--primary)">3 大系</div><div class="sub">Debian/Ubuntu · RHEL/国产RPM · SUSE</div></div>
-        <div class="kpi"><div class="label">外部 AI 兜底策略</div><div class="val" id="off-kpi-fallback" style="color:#7c3aed">自动兜底</div><div class="sub" id="off-kpi-fallback-sub">无外部 AI 或失败时自动接管</div></div>
+      <div class="kpi-grid" style="grid-template-columns:repeat(3,minmax(0,1fr))">
+        <div class="kpi"><div class="lbl">引擎运行状态</div><div class="val" id="off-kpi-status" style="color:var(--ok)">已就绪</div><div class="sub">本地零联网 · 毫秒级响应</div></div>
+        <div class="kpi"><div class="lbl">内置专家规则总数</div><div class="val" id="off-kpi-total">109 条</div><div class="sub" id="off-kpi-sub">日常运维 28 项 · 等保合规 81 项</div></div>
+        <div class="kpi"><div class="lbl">OS 发行版适配</div><div class="val" style="color:var(--primary)">3 大系</div><div class="sub">Debian/Ubuntu · RHEL/国产RPM · SUSE</div></div>
       </div>
 
       <div class="card" style="border-left:4px solid #7c3aed">
@@ -4159,20 +4158,9 @@ function renderOfflineEngine() {
   const elStatus = document.getElementById('off-kpi-status');
   const elTotal = document.getElementById('off-kpi-total');
   const elSub = document.getElementById('off-kpi-sub');
-  const elExt = document.getElementById('off-kpi-fallback');
-  const elExtSub = document.getElementById('off-kpi-fallback-sub');
   if (elStatus) elStatus.textContent = '已就绪';
   if (elTotal) elTotal.textContent = `${eng.total_rule_count || 0} 条`;
   if (elSub) elSub.textContent = `日常运维 ${eng.daily_rule_count || 0} 项 · 等保合规 ${eng.comp_rule_count || 0} 项`;
-  if (elExt) {
-    const extReady = wrap ? !!wrap.external_ai_ready : !!(STATE.ai_config && STATE.ai_config.enabled);
-    elExt.textContent = extReady ? '热备兜底' : '主引擎接管';
-    if (elExtSub) {
-      elExtSub.textContent = extReady
-        ? `外部 AI (${wrap?.external_ai_model || STATE.ai_config?.model || '-'}) 异常时自动切换`
-        : '当前无外部 AI，自动由本引擎兜底执行';
-    }
-  }
 
   const rules = (eng.rules || []);
   const scopeFlt = document.getElementById('off-rule-scope')?.value || '';
