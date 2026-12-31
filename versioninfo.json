@@ -2,13 +2,13 @@
   "FixedFileInfo": {
     "FileVersion": {
       "Major": 1,
-      "Minor": 1,
+      "Minor": 2,
       "Patch": 0,
       "Build": 0
     },
     "ProductVersion": {
       "Major": 1,
-      "Minor": 1,
+      "Minor": 2,
       "Patch": 0,
       "Build": 0
     },
@@ -22,14 +22,14 @@
     "Comments": "数普智能巡检服务 · 离线 Linux 巡检与等保合规桌面工具",
     "CompanyName": "SUPOOL 数普",
     "FileDescription": "数普智能巡检服务",
-    "FileVersion": "1.1.0.0",
+    "FileVersion": "1.2.0.0",
     "InternalName": "supool-aiops",
     "LegalCopyright": "Copyright © 2026 SUPOOL",
     "LegalTrademarks": "",
     "OriginalFilename": "数普智能巡检服务.exe",
     "PrivateBuild": "",
     "ProductName": "数普智能巡检服务",
-    "ProductVersion": "1.1.0",
+    "ProductVersion": "1.2.0",
     "SpecialBuild": ""
   },
   "VarFileInfo": {

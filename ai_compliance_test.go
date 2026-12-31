@@ -601,3 +601,212 @@ func TestWordAndAllDataJSONExports(t *testing.T) {
 	}
 }
 
+func TestSingleHardenAdviceOSAware(t *testing.T) {
+	tmpDir := t.TempDir()
+	store, err := NewSQLStore(filepath.Join(tmpDir, "harden_ai.db"))
+	if err != nil {
+		t.Fatalf("NewSQLStore failed: %v", err)
+	}
+	defer store.db.Close()
+
+	run := RunRecord{
+		ID:       newBatchID(),
+		Time:     "2026-12-31 10:00:00",
+		TaskType: "compliance",
+		Trigger:  "手动触发",
+		Total:    2,
+		Online:   2,
+		Results: []HostResult{
+			{
+				Key:       "10.0.0.11:22",
+				HostID:    "h_ubuntu",
+				Name:      "ubuntu-app",
+				IP:        "10.0.0.11",
+				Port:      22,
+				Reachable: true,
+				Sys:       SysInfo{OS: "Ubuntu 24.04 LTS", Kernel: "6.8.0-45-generic", Arch: "x86_64"},
+				Details:   map[string]any{"os_id": "ubuntu", "os_ver": "24.04"},
+				Checks: []CheckItem{
+					{ID: "4.6", Domain: "入侵防范", Title: "主机防火墙启用", Level: "CRIT", RiskLevel: "高", Detail: "ufw=inactive", Advice: "启用 ufw 防火墙"},
+					{ID: "1.16", Domain: "身份鉴别", Title: "禁止 root 远程 SSH 登录", Level: "CRIT", RiskLevel: "高", Detail: "PermitRootLogin=yes", Advice: "PermitRootLogin no"},
+				},
+			},
+			{
+				Key:       "10.0.0.12:22",
+				HostID:    "h_rocky",
+				Name:      "rocky-db",
+				IP:        "10.0.0.12",
+				Port:      22,
+				Reachable: true,
+				Sys:       SysInfo{OS: "Rocky Linux 9.4", Kernel: "5.14.0-427.el9", Arch: "x86_64"},
+				Details:   map[string]any{"os_id": "rocky", "os_ver": "9.4"},
+				Checks: []CheckItem{
+					{ID: "4.6", Domain: "入侵防范", Title: "主机防火墙启用", Level: "CRIT", RiskLevel: "高", Detail: "firewalld=inactive", Advice: "启用 firewalld"},
+				},
+			},
+		},
+	}
+	if err := store.InsertRun(run, 50); err != nil {
+		t.Fatalf("InsertRun failed: %v", err)
+	}
+	srv := &Server{store: store, defWorkers: 4, defTimeout: 10}
+
+	// 1. 离线模式：Ubuntu 主机 4.6 检查项应返回 ufw / Debian/Ubuntu 适配指引
+	req1 := httptest.NewRequest(http.MethodPost, "/api/ai/harden-advice", bytes.NewBufferString(`{"run_id":"`+run.ID+`","host_key":"10.0.0.11:22","check_id":"4.6"}`))
+	rr1 := httptest.NewRecorder()
+	srv.handleAIHardenAdvice(rr1, req1)
+	if rr1.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d", rr1.Code)
+	}
+	var resp1 struct {
+		OK     bool               `json:"ok"`
+		Advice SingleHardenAdvice `json:"advice"`
+	}
+	if err := json.Unmarshal(rr1.Body.Bytes(), &resp1); err != nil || !resp1.OK {
+		t.Fatalf("unexpected ubuntu advice resp: %s", rr1.Body.String())
+	}
+	if resp1.Advice.HostOS != "Ubuntu 24.04 LTS" || !strings.Contains(resp1.Advice.OSNote, "Ubuntu") || !strings.Contains(resp1.Advice.VerifyCommand, "ufw") {
+		t.Fatalf("expected ubuntu-tailored advice, got: %+v", resp1.Advice)
+	}
+
+	// 2. 离线模式：Rocky 主机 4.6 检查项应返回 firewalld / RHEL 适配指引
+	req2 := httptest.NewRequest(http.MethodPost, "/api/ai/harden-advice", bytes.NewBufferString(`{"run_id":"`+run.ID+`","host_key":"10.0.0.12:22","check_id":"4.6"}`))
+	rr2 := httptest.NewRecorder()
+	srv.handleAIHardenAdvice(rr2, req2)
+	var resp2 struct {
+		OK     bool               `json:"ok"`
+		Advice SingleHardenAdvice `json:"advice"`
+	}
+	if err := json.Unmarshal(rr2.Body.Bytes(), &resp2); err != nil || !resp2.OK {
+		t.Fatalf("unexpected rocky advice resp: %s", rr2.Body.String())
+	}
+	if !strings.Contains(resp2.Advice.OSNote, "RHEL") || !strings.Contains(resp2.Advice.VerifyCommand, "firewall-cmd") {
+		t.Fatalf("expected rhel/firewalld-tailored advice, got: %+v", resp2.Advice)
+	}
+
+	// 3. 启用外部 LLM 时：确认 prompt 仅聚焦当前系统与当前问题
+	var capturedPrompt string
+	mockLLM := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		capturedPrompt = string(body)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"choices":[{"message":{"content":"### Ubuntu 24.04 定向修复\n\n仅修改 PermitRootLogin no 并执行 systemctl reload ssh。"}}]}`))
+	}))
+	defer mockLLM.Close()
+
+	store.SaveAIConfig(AIConfig{
+		Enabled:    true,
+		BaseURL:    mockLLM.URL + "/v1",
+		Model:      "test-single-llm",
+		TimeoutSec: 15,
+	}, false)
+
+	req3 := httptest.NewRequest(http.MethodPost, "/api/ai/harden-advice", bytes.NewBufferString(`{"run_id":"`+run.ID+`","host_key":"10.0.0.11:22","check_id":"1.16"}`))
+	rr3 := httptest.NewRecorder()
+	srv.handleAIHardenAdvice(rr3, req3)
+	var resp3 struct {
+		OK     bool               `json:"ok"`
+		Advice SingleHardenAdvice `json:"advice"`
+	}
+	if err := json.Unmarshal(rr3.Body.Bytes(), &resp3); err != nil || !resp3.OK {
+		t.Fatalf("unexpected llm single advice resp: %s", rr3.Body.String())
+	}
+	if resp3.Advice.Mode != "llm" || resp3.Advice.Model != "test-single-llm" || !strings.Contains(resp3.Advice.Markdown, "systemctl reload ssh") {
+		t.Fatalf("unexpected llm single advice payload: %+v", resp3.Advice)
+	}
+	if !strings.Contains(capturedPrompt, "Ubuntu 24.04 LTS") || !strings.Contains(capturedPrompt, "1.16") {
+		t.Fatalf("LLM prompt should include current OS and check_id 1.16, got: %s", capturedPrompt)
+	}
+}
+
+func TestNotificationModulePersistenceAndAPI(t *testing.T) {
+	if NotifyAutoCloseSeconds != 60 {
+		t.Fatalf("expected hardcoded NotifyAutoCloseSeconds=60, got %d", NotifyAutoCloseSeconds)
+	}
+	tmpDir := t.TempDir()
+	store, err := NewSQLStore(filepath.Join(tmpDir, "notify_test.db"))
+	if err != nil {
+		t.Fatalf("NewSQLStore failed: %v", err)
+	}
+	defer store.db.Close()
+	srv := &Server{store: store, runner: &RunManager{}, defWorkers: 4, defTimeout: 10}
+
+	// 1. 新增两条通知
+	rr1 := httptest.NewRecorder()
+	srv.handleNotifications(rr1, httptest.NewRequest(http.MethodPost, "/api/notifications",
+		bytes.NewBufferString(`{"level":"success","title":"Word 报告导出成功","message":"C:\\report.docx","source":"报告导出"}`)))
+	if rr1.Code != http.StatusOK {
+		t.Fatalf("POST /api/notifications failed: %d", rr1.Code)
+	}
+	var postResp struct {
+		OK           bool               `json:"ok"`
+		Notification NotificationRecord `json:"notification"`
+		UnreadCount  int                `json:"unread_count"`
+		AutoCloseSec int                `json:"auto_close_sec"`
+	}
+	if err := json.Unmarshal(rr1.Body.Bytes(), &postResp); err != nil || !postResp.OK || postResp.AutoCloseSec != 60 || postResp.UnreadCount != 1 {
+		t.Fatalf("unexpected POST notification response: %s", rr1.Body.String())
+	}
+
+	rr2 := httptest.NewRecorder()
+	srv.handleNotifications(rr2, httptest.NewRequest(http.MethodPost, "/api/notifications",
+		bytes.NewBufferString(`{"level":"error","title":"执行失败","message":"连接超时","source":"安全加固"}`)))
+	if rr2.Code != http.StatusOK {
+		t.Fatalf("second POST /api/notifications failed: %d", rr2.Code)
+	}
+
+	// 2. 查询全部历史通知 + /api/state 检查
+	rrList := httptest.NewRecorder()
+	srv.handleNotifications(rrList, httptest.NewRequest(http.MethodGet, "/api/notifications", nil))
+	var listResp struct {
+		OK            bool                 `json:"ok"`
+		Notifications []NotificationRecord `json:"notifications"`
+		UnreadCount   int                  `json:"unread_count"`
+		AutoCloseSec  int                  `json:"auto_close_sec"`
+	}
+	if err := json.Unmarshal(rrList.Body.Bytes(), &listResp); err != nil || len(listResp.Notifications) != 2 || listResp.UnreadCount != 2 || listResp.AutoCloseSec != 60 {
+		t.Fatalf("unexpected GET notifications response: %s", rrList.Body.String())
+	}
+
+	rrState := httptest.NewRecorder()
+	srv.handleState(rrState, httptest.NewRequest(http.MethodGet, "/api/state", nil))
+	var stateResp struct {
+		Notifications       []NotificationRecord `json:"notifications"`
+		UnreadNotifications int                  `json:"unread_notifications"`
+		NotifyAutoCloseSec  int                  `json:"notify_auto_close_sec"`
+	}
+	if err := json.Unmarshal(rrState.Body.Bytes(), &stateResp); err != nil || len(stateResp.Notifications) != 2 || stateResp.UnreadNotifications != 2 || stateResp.NotifyAutoCloseSec != 60 {
+		t.Fatalf("unexpected /api/state notification fields: %+v", stateResp)
+	}
+
+	// 3. 单条确认 & 全部确认
+	rrAck1 := httptest.NewRecorder()
+	srv.handleNotificationsAck(rrAck1, httptest.NewRequest(http.MethodPost, "/api/notifications/ack",
+		bytes.NewBufferString(`{"id":"`+postResp.Notification.ID+`"}`)))
+	if store.CountUnreadNotifications() != 1 {
+		t.Fatalf("expected 1 unread after single ack, got %d", store.CountUnreadNotifications())
+	}
+
+	rrAckAll := httptest.NewRecorder()
+	srv.handleNotificationsAck(rrAckAll, httptest.NewRequest(http.MethodPost, "/api/notifications/ack",
+		bytes.NewBufferString(`{"all":true}`)))
+	if store.CountUnreadNotifications() != 0 {
+		t.Fatalf("expected 0 unread after ack all, got %d", store.CountUnreadNotifications())
+	}
+
+	// 4. 单条删除 & 全部清空
+	rrDel1 := httptest.NewRecorder()
+	srv.handleNotifications(rrDel1, httptest.NewRequest(http.MethodDelete, "/api/notifications?id="+postResp.Notification.ID, nil))
+	rem, _ := store.ListNotifications(0)
+	if len(rem) != 1 {
+		t.Fatalf("expected 1 remaining notification after single delete, got %d", len(rem))
+	}
+
+	rrDelAll := httptest.NewRecorder()
+	srv.handleNotifications(rrDelAll, httptest.NewRequest(http.MethodDelete, "/api/notifications?all=1", nil))
+	remAll, _ := store.ListNotifications(0)
+	if len(remAll) != 0 {
+		t.Fatalf("expected 0 notifications after clear all, got %d", len(remAll))
+	}
+}
+

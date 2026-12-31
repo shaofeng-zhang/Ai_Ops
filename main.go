@@ -786,6 +786,16 @@ func (s *SQLStore) initSchema() error {
 			markdown TEXT,
 			duration_ms INTEGER DEFAULT 0
 		)`,
+		`CREATE TABLE IF NOT EXISTS notifications (
+			id TEXT PRIMARY KEY,
+			title TEXT,
+			message TEXT,
+			level TEXT DEFAULT 'info',
+			source TEXT DEFAULT '',
+			acknowledged INTEGER DEFAULT 0,
+			created_at TEXT,
+			ack_at TEXT DEFAULT ''
+		)`,
 	}
 	for _, st := range stmts {
 		if _, err := s.db.Exec(st); err != nil {
@@ -2673,8 +2683,31 @@ func (srv *Server) triggerInspection(hostIDs []string, categories []string, task
 		}
 		srv.runner.mu.Unlock()
 
-		if err == nil && srv.onRunFinished != nil {
-			srv.onRunFinished(rec)
+		if err == nil {
+			kind := "日常巡检"
+			if rec.TaskType == "compliance" {
+				kind = "等保合规检测"
+			}
+			lvl := "success"
+			if rec.CritTotal > 0 || rec.Offline > 0 {
+				lvl = "warn"
+			}
+			_, _ = srv.store.AddNotification(NotificationRecord{
+				Title:   fmt.Sprintf("%s已完成（%s）", kind, rec.Trigger),
+				Message: fmt.Sprintf("批次 %s · 在线 %d/%d 台 · 均分 %.1f · 严重 %d / 警告 %d / 正常 %d", rec.ID, rec.Online, rec.Total, rec.AvgScore, rec.CritTotal, rec.WarnTotal, rec.OkTotal),
+				Level:   lvl,
+				Source:  kind,
+			})
+			if srv.onRunFinished != nil {
+				srv.onRunFinished(rec)
+			}
+		} else {
+			_, _ = srv.store.AddNotification(NotificationRecord{
+				Title:   "巡检任务结果落盘失败",
+				Message: err.Error(),
+				Level:   "error",
+				Source:  "巡检引擎",
+			})
 		}
 	}()
 
@@ -3143,6 +3176,8 @@ func (srv *Server) handleState(w http.ResponseWriter, r *http.Request) {
 	schedules, _ := srv.store.ListSchedules()
 	tickets, _ := srv.store.ListTickets()
 	aiReviews, _ := srv.store.ListAIReviews(20)
+	notifications, _ := srv.store.ListNotifications(0)
+	unreadNotifs := srv.store.CountUnreadNotifications()
 
 	srv.runner.mu.Lock()
 	runStatus := map[string]any{
@@ -3154,24 +3189,27 @@ func (srv *Server) handleState(w http.ResponseWriter, r *http.Request) {
 	srv.runner.mu.Unlock()
 
 	writeJSON(w, http.StatusOK, map[string]any{
-		"hosts":             safeHosts,
-		"thresholds":        srv.store.GetThresholds(),
-		"profile":           srv.store.GetProfile(),
-		"sys_config":        srv.store.GetSysConfig(srv.defWorkers, srv.defTimeout),
-		"ai_config":         srv.store.GetSafeAIConfig(),
-		"ai_reviews":        aiReviews,
-		"autostart":         getAutoStartStatus(),
-		"webview2":          srv.webview2Info,
-		"baseline_run_id":   baseID,
-		"latest_run":        latest,
-		"latest_daily":      latestDaily,
-		"latest_compliance": latestCompliance,
-		"diff":              diff,
-		"history":           briefs,
-		"last7":             last7,
-		"schedules":         schedules,
-		"tickets":           tickets,
-		"run_status":        runStatus,
+		"hosts":                safeHosts,
+		"thresholds":           srv.store.GetThresholds(),
+		"profile":              srv.store.GetProfile(),
+		"sys_config":           srv.store.GetSysConfig(srv.defWorkers, srv.defTimeout),
+		"ai_config":            srv.store.GetSafeAIConfig(),
+		"ai_reviews":           aiReviews,
+		"notifications":        notifications,
+		"unread_notifications": unreadNotifs,
+		"notify_auto_close_sec": NotifyAutoCloseSeconds,
+		"autostart":            getAutoStartStatus(),
+		"webview2":             srv.webview2Info,
+		"baseline_run_id":      baseID,
+		"latest_run":           latest,
+		"latest_daily":         latestDaily,
+		"latest_compliance":    latestCompliance,
+		"diff":                 diff,
+		"history":              briefs,
+		"last7":                last7,
+		"schedules":            schedules,
+		"tickets":              tickets,
+		"run_status":           runStatus,
 		"storage_info": map[string]string{
 			"engine":     "SQLite (WAL)",
 			"db_path":    srv.store.dbPath,
@@ -4015,7 +4053,10 @@ func newAppMux(app *WailsApp) *http.ServeMux {
 	mux.HandleFunc("/api/ai/config", srv.handleAIConfig)
 	mux.HandleFunc("/api/ai/test", srv.handleAITest)
 	mux.HandleFunc("/api/ai/compliance", srv.handleAICompliance)
+	mux.HandleFunc("/api/ai/harden-advice", srv.handleAIHardenAdvice)
 	mux.HandleFunc("/api/ai/reviews", srv.handleAIReviews)
+	mux.HandleFunc("/api/notifications", srv.handleNotifications)
+	mux.HandleFunc("/api/notifications/ack", srv.handleNotificationsAck)
 
 	openSSHKeyDialog := func() (string, error) {
 		defDir := ""

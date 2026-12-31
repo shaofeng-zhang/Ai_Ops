@@ -1012,3 +1012,297 @@ func (srv *Server) handleAIReviews(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "方法不支持"})
 	}
 }
+
+// SingleHardenAdvice 针对单台主机当前操作系统与单个安全加固基线问题的 AI 修改意见
+type SingleHardenAdvice struct {
+	ID            string `json:"id"`
+	CreatedAt     string `json:"created_at"`
+	RunID         string `json:"run_id"`
+	HostKey       string `json:"host_key"`
+	HostName      string `json:"host_name"`
+	HostIP        string `json:"host_ip"`
+	HostOS        string `json:"host_os"`
+	HostOSID      string `json:"host_os_id,omitempty"`
+	HostOSVer     string `json:"host_os_ver,omitempty"`
+	HostKernel    string `json:"host_kernel"`
+	HostArch      string `json:"host_arch,omitempty"`
+	CheckID       string `json:"check_id"`
+	Domain        string `json:"domain"`
+	Title         string `json:"title"`
+	Level         string `json:"level"`
+	RiskLevel     string `json:"risk_level,omitempty"`
+	CurrentDetail string `json:"current_detail"`
+	Priority      string `json:"priority"`
+	Mode          string `json:"mode"`  // llm | offline
+	Model         string `json:"model"` // 模型名或 离线等保合规专家引擎
+	RiskAnalysis  string `json:"risk_analysis"`
+	FixSteps      string `json:"fix_steps"`
+	FixCommand    string `json:"fix_command"`
+	VerifyCommand string `json:"verify_command"`
+	RollbackHint  string `json:"rollback_hint"`
+	OSNote        string `json:"os_note,omitempty"`
+	Markdown      string `json:"markdown"`
+	DurationMs    int64  `json:"duration_ms"`
+}
+
+func detectOSFamilyNote(osName, osID, checkID string) (string, string) {
+	low := strings.ToLower(osName + " " + osID)
+	isDeb := strings.Contains(low, "ubuntu") || strings.Contains(low, "debian") || strings.Contains(low, "uos") || strings.Contains(low, "deepin")
+	isRHEL := strings.Contains(low, "centos") || strings.Contains(low, "rhel") || strings.Contains(low, "red hat") ||
+		strings.Contains(low, "rocky") || strings.Contains(low, "alma") || strings.Contains(low, "kylin") ||
+		strings.Contains(low, "openeuler") || strings.Contains(low, "anolis") || strings.Contains(low, "fedora")
+	isSUSE := strings.Contains(low, "suse") || strings.Contains(low, "sles")
+
+	switch {
+	case isDeb:
+		note := "当前主机为 Debian/Ubuntu 系系统：软件包管理使用 apt，PAM 策略文件位于 /etc/pam.d/common-password、/etc/pam.d/common-auth，SSH 服务名通常为 ssh（systemctl reload ssh），默认防火墙为 ufw/nftables，认证日志位于 /var/log/auth.log。"
+		verify := "sshd -t && systemctl status ssh --no-pager"
+		if strings.HasPrefix(checkID, "3.") {
+			verify = "systemctl status auditd rsyslog --no-pager && auditctl -l | head -n 20"
+		} else if checkID == "4.6" {
+			verify = "ufw status verbose || nft list ruleset | head -n 30"
+		} else if strings.HasPrefix(checkID, "6.") {
+			verify = "sysctl -p /etc/sysctl.d/99-gb22239.conf 2>/dev/null; sysctl net.ipv4.ip_forward net.ipv4.tcp_syncookies kernel.randomize_va_space fs.suid_dumpable"
+		} else if strings.HasPrefix(checkID, "1.") {
+			verify = "grep -E '^(PASS_MAX_DAYS|PASS_MIN_DAYS|PASS_WARN_AGE)' /etc/login.defs; grep -E '^(PermitRootLogin|ClientAliveInterval)' /etc/ssh/sshd_config"
+		} else if strings.HasPrefix(checkID, "2.") {
+			verify = "stat -c '%a %n' /etc/passwd /etc/shadow /etc/group /etc/sudoers /etc/ssh/sshd_config"
+		}
+		return note, verify
+	case isRHEL:
+		note := "当前主机为 RHEL/CentOS/国产 RPM 系系统：软件包管理使用 dnf/yum，PAM 策略文件位于 /etc/pam.d/system-auth、/etc/pam.d/password-auth（或通过 authselect 管理），SSH 服务名为 sshd（systemctl reload sshd），默认防火墙为 firewalld，认证日志位于 /var/log/secure。"
+		verify := "sshd -t && systemctl status sshd --no-pager"
+		if strings.HasPrefix(checkID, "3.") {
+			verify = "systemctl status auditd rsyslog --no-pager && auditctl -l | head -n 20"
+		} else if checkID == "4.6" {
+			verify = "firewall-cmd --state && firewall-cmd --list-all"
+		} else if strings.HasPrefix(checkID, "6.") {
+			verify = "sysctl --system >/dev/null && sysctl net.ipv4.ip_forward net.ipv4.tcp_syncookies kernel.randomize_va_space fs.suid_dumpable"
+		} else if strings.HasPrefix(checkID, "1.") {
+			verify = "grep -E '^(PASS_MAX_DAYS|PASS_MIN_DAYS|PASS_WARN_AGE)' /etc/login.defs; grep -E '^(PermitRootLogin|ClientAliveInterval)' /etc/ssh/sshd_config"
+		} else if strings.HasPrefix(checkID, "2.") {
+			verify = "stat -c '%a %n' /etc/passwd /etc/shadow /etc/group /etc/sudoers /etc/ssh/sshd_config"
+		}
+		return note, verify
+	case isSUSE:
+		note := "当前主机为 SUSE/openSUSE 系统：软件包管理使用 zypper，SSH 服务名为 sshd，防火墙通常为 firewalld/SuSEfirewall2。"
+		return note, "sshd -t && systemctl status sshd --no-pager"
+	default:
+		note := "未识别到具体发行版，命令请结合主机实际发行版（Debian/Ubuntu 使用 apt/ufw/ssh，RHEL/CentOS/国产 RPM 系使用 dnf/yum/firewalld/sshd）微调后执行。"
+		return note, "请执行对应配置语法校验与服务状态复核，并在平台重新执行等保合规检测验证"
+	}
+}
+
+func buildSingleItemOfflineAdvice(runID string, hr HostResult, chk CheckItem, osID, osVer string) SingleHardenAdvice {
+	hostLabel := fmt.Sprintf("%s (%s)", hr.Name, hr.IP)
+	base := buildOfflineAdviceItem(hostLabel, hr.Key, chk)
+	osName := strings.TrimSpace(hr.Sys.OS)
+	if osName == "" {
+		osName = "Linux（未采集到具体发行版）"
+	}
+	kernel := strings.TrimSpace(hr.Sys.Kernel)
+	if kernel == "" {
+		kernel = "-"
+	}
+	osNote, verifyCmd := detectOSFamilyNote(osName, osID, chk.ID)
+
+	adv := SingleHardenAdvice{
+		ID:            newID("ha_"),
+		CreatedAt:     time.Now().Format("2006-01-02 15:04:05"),
+		RunID:         runID,
+		HostKey:       hr.Key,
+		HostName:      hr.Name,
+		HostIP:        hr.IP,
+		HostOS:        osName,
+		HostOSID:      osID,
+		HostOSVer:     osVer,
+		HostKernel:    kernel,
+		HostArch:      hr.Sys.Arch,
+		CheckID:       chk.ID,
+		Domain:        base.Domain,
+		Title:         chk.Title,
+		Level:         chk.Level,
+		RiskLevel:     chk.RiskLevel,
+		CurrentDetail: chk.Detail,
+		Priority:      base.Priority,
+		Mode:          "offline",
+		Model:         "离线等保合规专家引擎",
+		RiskAnalysis:  base.RiskAnalysis,
+		FixSteps:      base.FixSteps,
+		FixCommand:    base.FixCommand,
+		VerifyCommand: verifyCmd,
+		RollbackHint:  base.RollbackHint,
+		OSNote:        osNote,
+	}
+	adv.Markdown = buildSingleAdviceMarkdown(adv)
+	return adv
+}
+
+func buildSingleAdviceMarkdown(adv SingleHardenAdvice) string {
+	var b strings.Builder
+	b.WriteString(fmt.Sprintf("## [%s] %s — 定向修改意见\n\n", adv.CheckID, adv.Title))
+	b.WriteString(fmt.Sprintf("- **目标主机**：%s (%s)\n", adv.HostName, adv.HostIP))
+	b.WriteString(fmt.Sprintf("- **操作系统**：%s（内核：%s", adv.HostOS, adv.HostKernel))
+	if adv.HostArch != "" {
+		b.WriteString("，架构：" + adv.HostArch)
+	}
+	b.WriteString("）\n")
+	b.WriteString(fmt.Sprintf("- **控制域 / 级别**：%s · %s（%s）\n", adv.Domain, adv.Level, adv.Priority))
+	b.WriteString(fmt.Sprintf("- **当前核查结果**：`%s`\n\n", adv.CurrentDetail))
+	b.WriteString("### 1. 风险分析\n" + adv.RiskAnalysis + "\n\n")
+	if adv.OSNote != "" {
+		b.WriteString("### 2. 当前系统适配说明\n" + adv.OSNote + "\n\n")
+	}
+	b.WriteString("### 3. 推荐修改步骤\n" + adv.FixSteps + "\n\n")
+	if adv.FixCommand != "" {
+		b.WriteString("### 4. 适用当前系统的参考加固命令\n```bash\n" + adv.FixCommand + "\n```\n\n")
+	}
+	if adv.VerifyCommand != "" {
+		b.WriteString("### 5. 修改后验证命令\n```bash\n" + adv.VerifyCommand + "\n```\n\n")
+	}
+	if adv.RollbackHint != "" {
+		b.WriteString("### 6. 业务影响与回滚方案\n" + adv.RollbackHint + "\n")
+	}
+	return b.String()
+}
+
+func buildLLMSingleHardenPrompt(adv SingleHardenAdvice, extraPrompt string) (string, string) {
+	systemPrompt := `你是资深 Linux 系统安全与等保合规专家。
+请【只针对当前这台主机的具体操作系统版本和当前这一个合规问题】给出精准、可直接落地的修改意见，不要发散讨论其他无关检查项。
+输出要求（使用简洁清晰的中文 Markdown）：
+1. **问题与风险说明**：结合当前核查结果简述该问题风险；
+2. **适用于当前系统的修改步骤与命令**：严格适配目标操作系统发行版与版本（包管理器、服务名、PAM/防火墙/日志路径必须与当前系统一致），命令放于 bash 代码块；
+3. **验证方法**：给出修改后的校验命令与预期输出；
+4. **业务影响与回滚方式**：说明潜在业务影响及一键回滚步骤。`
+	if strings.TrimSpace(extraPrompt) != "" {
+		systemPrompt += "\n补充要求：" + strings.TrimSpace(extraPrompt)
+	}
+	userPrompt := fmt.Sprintf(
+		"目标主机：%s (%s)\n操作系统：%s (OS_ID=%s, OS_VER=%s)\n内核与架构：%s / %s\n控制域：%s\n检查项编号：%s\n检查项标题：%s\n风险/状态级别：%s (%s)\n当前核查结果：%s\n参考基线建议：%s\n\n请仅针对上述当前系统与当前单个问题给出可直接执行的修改意见。",
+		adv.HostName, adv.HostIP,
+		adv.HostOS, adv.HostOSID, adv.HostOSVer,
+		adv.HostKernel, adv.HostArch,
+		adv.Domain, adv.CheckID, adv.Title,
+		adv.Level, adv.RiskLevel,
+		adv.CurrentDetail, adv.FixCommand,
+	)
+	return systemPrompt, userPrompt
+}
+
+// handleAIHardenAdvice 针对安全加固基线中的单台主机、单条不合规项生成定向 AI 修改意见
+func (srv *Server) handleAIHardenAdvice(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "方法不支持"})
+		return
+	}
+	var req struct {
+		RunID   string `json:"run_id"`
+		HostKey string `json:"host_key"`
+		CheckID string `json:"check_id"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<16)).Decode(&req); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": "请求格式错误"})
+		return
+	}
+	req.HostKey = strings.TrimSpace(req.HostKey)
+	req.CheckID = strings.TrimSpace(req.CheckID)
+	if req.HostKey == "" || req.CheckID == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": "缺少主机标识或检查项编号"})
+		return
+	}
+
+	var targetRun *RunRecord
+	if req.RunID != "" {
+		if rRec, err := srv.store.GetRun(req.RunID); err == nil && rRec.ID != "" {
+			cp := rRec
+			targetRun = &cp
+		}
+	}
+	if targetRun == nil {
+		runs, _ := srv.store.ListRuns(30)
+		for i := range runs {
+			if runs[i].TaskType == "compliance" {
+				cp := runs[i]
+				targetRun = &cp
+				break
+			}
+		}
+	}
+	if targetRun == nil {
+		writeJSON(w, http.StatusOK, map[string]any{"ok": false, "error": "未找到对应的等保合规检测记录"})
+		return
+	}
+
+	var (
+		targetHost *HostResult
+		targetChk  *CheckItem
+	)
+	for i := range targetRun.Results {
+		hr := &targetRun.Results[i]
+		if hr.Key == req.HostKey || hr.HostID == req.HostKey || hr.IP == req.HostKey {
+			targetHost = hr
+			for j := range hr.Checks {
+				if hr.Checks[j].ID == req.CheckID {
+					c := hr.Checks[j]
+					targetChk = &c
+					break
+				}
+			}
+			break
+		}
+	}
+	if targetHost == nil || targetChk == nil {
+		writeJSON(w, http.StatusOK, map[string]any{"ok": false, "error": "未在该批次中找到对应主机或检查项"})
+		return
+	}
+
+	// 若合规批次未包含完整 OS 信息，自动从最近日常巡检批次补全
+	hrCopy := *targetHost
+	osID, _ := hrCopy.Details["os_id"].(string)
+	osVer, _ := hrCopy.Details["os_ver"].(string)
+	if strings.TrimSpace(hrCopy.Sys.OS) == "" {
+		runs, _ := srv.store.ListRuns(30)
+		for _, rn := range runs {
+			if rn.TaskType == "daily" {
+				for _, dh := range rn.Results {
+					if dh.Key == hrCopy.Key || dh.IP == hrCopy.IP {
+						if hrCopy.Sys.OS == "" {
+							hrCopy.Sys.OS = dh.Sys.OS
+						}
+						if hrCopy.Sys.Kernel == "" {
+							hrCopy.Sys.Kernel = dh.Sys.Kernel
+						}
+						if hrCopy.Sys.Arch == "" {
+							hrCopy.Sys.Arch = dh.Sys.Arch
+						}
+						break
+					}
+				}
+				if hrCopy.Sys.OS != "" {
+					break
+				}
+			}
+		}
+	}
+
+	start := time.Now()
+	adv := buildSingleItemOfflineAdvice(targetRun.ID, hrCopy, *targetChk, osID, osVer)
+
+	aiCfg := srv.store.GetAIConfig()
+	if aiCfg.Enabled && strings.TrimSpace(aiCfg.BaseURL) != "" && strings.TrimSpace(aiCfg.Model) != "" {
+		sysPrompt, userPrompt := buildLLMSingleHardenPrompt(adv, aiCfg.ExtraPrompt)
+		md, err := callOpenAICompatible(r.Context(), aiCfg, sysPrompt, userPrompt)
+		if err == nil && strings.TrimSpace(md) != "" {
+			adv.Mode = "llm"
+			adv.Model = aiCfg.Model
+			adv.Markdown = md
+		} else if err != nil {
+			adv.OSNote = strings.TrimSpace(adv.OSNote + "\n（外部大模型调用失败，已自动降级为离线等保合规专家引擎：" + err.Error() + "）")
+			adv.Markdown = buildSingleAdviceMarkdown(adv)
+		}
+	}
+	adv.DurationMs = time.Since(start).Milliseconds()
+
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "advice": adv})
+}
+

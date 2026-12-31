@@ -154,7 +154,35 @@
     #print-area th { background: #f1f6fb !important; }
     #print-area .kv-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px 12px; border: 1px solid #cbd5e1; padding: 10px 12px; margin-bottom: 12px; background: #f8fafc !important; }
     #print-area .badge { border: 1px solid #cbd5e1; }
+    #notify-stack { display: none !important; }
   }
+  .nav-badge{background:#ef4444;color:#fff;font-size:11px;font-weight:700;padding:1px 6px;border-radius:99px;line-height:1.4;min-width:18px;text-align:center}
+  #notify-stack{position:fixed;top:18px;right:18px;width:390px;max-width:calc(100vw - 36px);z-index:9999;display:flex;flex-direction:column;gap:10px;pointer-events:none}
+  .ntf-toast{pointer-events:auto;background:#fff;border:1px solid var(--border);border-left:4px solid var(--primary);border-radius:10px;box-shadow:0 12px 28px rgba(15,23,42,.18);overflow:hidden;animation:ntfSlideIn .22s ease-out}
+  .ntf-toast.leaving{animation:ntfSlideOut .22s ease-in forwards}
+  .ntf-toast.ntf-success{border-left-color:var(--ok)}
+  .ntf-toast.ntf-warn{border-left-color:var(--warn)}
+  .ntf-toast.ntf-error{border-left-color:var(--crit)}
+  .ntf-toast.ntf-info{border-left-color:var(--primary)}
+  .ntf-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 13px 6px}
+  .ntf-title-wrap{display:flex;align-items:center;gap:8px;min-width:0}
+  .ntf-icon{width:20px;height:20px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;flex-shrink:0;background:#e0f2fe;color:#0369a1}
+  .ntf-success .ntf-icon{background:#dcfce7;color:#15803d}
+  .ntf-warn .ntf-icon{background:#fef3c7;color:#b45309}
+  .ntf-error .ntf-icon{background:#fee2e2;color:#b91c1c}
+  .ntf-title{font-weight:700;font-size:13.5px;color:#0f172a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .ntf-source{font-size:11px;color:#475569;background:#f1f5f9;padding:1px 7px;border-radius:99px;flex-shrink:0}
+  .ntf-body{padding:2px 13px 10px 41px;font-size:12.5px;line-height:1.65;color:#334155;white-space:pre-line;word-break:break-word;max-height:220px;overflow-y:auto}
+  .ntf-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 13px 9px;background:#f8fafc;border-top:1px solid #eef2f7}
+  .ntf-timer{font-size:11.5px;color:var(--muted)}
+  .ntf-progress{height:3px;background:#e2e8f0;width:100%}
+  .ntf-progress-bar{height:100%;width:100%;background:var(--primary);transform-origin:left center;animation-name:ntfCountdown;animation-timing-function:linear;animation-fill-mode:forwards}
+  .ntf-success .ntf-progress-bar{background:var(--ok)}
+  .ntf-warn .ntf-progress-bar{background:var(--warn)}
+  .ntf-error .ntf-progress-bar{background:var(--crit)}
+  @keyframes ntfSlideIn{from{opacity:0;transform:translateX(28px)}to{opacity:1;transform:translateX(0)}}
+  @keyframes ntfSlideOut{from{opacity:1;transform:translateX(0)}to{opacity:0;transform:translateX(28px)}}
+  @keyframes ntfCountdown{from{transform:scaleX(1)}to{transform:scaleX(0)}}
 </style>
 </head>
 <body>
@@ -183,6 +211,7 @@
     <div class="nav-group">作业与报告</div>
     <button class="nav-btn" data-tab="schedule" onclick="switchTab('schedule')">定时任务</button>
     <button class="nav-btn" data-tab="history" onclick="switchTab('history')">历史报告</button>
+    <button class="nav-btn" data-tab="notifications" onclick="switchTab('notifications')" style="display:flex;align-items:center;justify-content:space-between"><span>通知中心</span><span id="nav-notify-badge" class="nav-badge" style="display:none">0</span></button>
 
     <div class="nav-group">配置</div>
     <button class="nav-btn" data-tab="hosts" onclick="switchTab('hosts')">主机管理</button>
@@ -715,6 +744,54 @@
       </div>
     </section>
 
+    <!-- 通知中心 -->
+    <section id="tab-notifications" class="tab">
+      <div class="page-head">
+        <div>
+          <h2>通知中心</h2>
+          <div class="page-sub">记录系统运行期间所有历史通知 · 右侧悬浮通知后台固化为 60 秒自动消失或手动点击「确认」立即消失</div>
+        </div>
+        <div class="row">
+          <button class="btn btn-green" onclick="ackNotification('', true)">全部标记已确认</button>
+          <button class="btn btn-gray" onclick="loadState(true)">刷新</button>
+          <button class="btn btn-red" onclick="clearAllNotifications()">清空历史通知</button>
+        </div>
+      </div>
+      <div class="kpis">
+        <div class="kpi"><div class="label">历史通知总数</div><div class="val" id="ntf-kpi-total">0</div><div class="sub">SQLite 持久化保存</div></div>
+        <div class="kpi"><div class="label">待确认通知</div><div class="val" id="ntf-kpi-unread" style="color:var(--warn)">0</div><div class="sub">未手动点击确认</div></div>
+        <div class="kpi"><div class="label">告警 / 错误通知</div><div class="val" id="ntf-kpi-alert" style="color:var(--crit)">0</div><div class="sub">含警告与执行失败</div></div>
+        <div class="kpi"><div class="label">右侧自动消失时长</div><div class="val" id="ntf-kpi-ttl" style="color:var(--primary)">60 秒</div><div class="sub">后台固化策略 · 支持手动确认</div></div>
+      </div>
+      <div class="card" style="overflow-x:auto">
+        <div class="row" style="margin-bottom:12px">
+          <label style="margin:0">级别：</label>
+          <select id="ntf-level-filter" style="width:130px" onchange="renderNotifications()">
+            <option value="">全部级别</option>
+            <option value="success">成功</option>
+            <option value="info">信息</option>
+            <option value="warn">告警</option>
+            <option value="error">错误</option>
+          </select>
+          <label style="margin:0">状态：</label>
+          <select id="ntf-status-filter" style="width:130px" onchange="renderNotifications()">
+            <option value="">全部状态</option>
+            <option value="unread">待确认</option>
+            <option value="ack">已确认</option>
+          </select>
+          <label style="margin:0">来源：</label>
+          <select id="ntf-source-filter" style="width:150px" onchange="renderNotifications()">
+            <option value="">全部模块</option>
+          </select>
+          <input id="ntf-keyword" placeholder="搜索标题 / 内容 / 时间" style="width:240px" oninput="renderNotifications()">
+        </div>
+        <table>
+          <thead><tr><th>时间</th><th>级别</th><th>来源模块</th><th>标题</th><th>通知内容</th><th>状态</th><th>操作</th></tr></thead>
+          <tbody id="notifications-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+
     <!-- 主机管理 -->
     <section id="tab-hosts" class="tab">
       <div class="page-head">
@@ -1009,8 +1086,30 @@
         </div>
       </div>
     </div>
+    <!-- 通用操作确认弹窗（替代系统原生 confirm，杜绝 wails.localhost 显示弹窗） -->
+    <div id="confirm-modal" class="modal-mask" onclick="if(event.target===this) resolveConfirmModal(false)">
+      <div class="modal-dialog" style="max-width:520px">
+        <div class="modal-head">
+          <h3 id="confirm-modal-title">操作确认</h3>
+          <button class="modal-close" onclick="resolveConfirmModal(false)" title="关闭">&times;</button>
+        </div>
+        <div class="modal-body">
+          <div id="confirm-modal-body" style="white-space:pre-line;font-size:13.5px;line-height:1.75;color:#1e293b"></div>
+        </div>
+        <div class="modal-foot">
+          <span></span>
+          <div class="row">
+            <button id="confirm-modal-cancel" class="btn btn-gray" onclick="resolveConfirmModal(false)">取消</button>
+            <button id="confirm-modal-ok" class="btn" onclick="resolveConfirmModal(true)">确认</button>
+          </div>
+        </div>
+      </div>
+    </div>
   </main>
 </div>
+
+<!-- 右侧悬浮通知栏（后台固化 60 秒自动消失或手动点击确认消失） -->
+<div id="notify-stack" aria-live="polite"></div>
 
 <div id="print-area"></div>
 
@@ -1084,6 +1183,324 @@ function switchTab(id) {
   document.querySelectorAll('.nav-btn').forEach(e => e.classList.toggle('active', e.dataset.tab === id));
   document.getElementById('tab-' + id).classList.add('active');
   if (id === 'resources') loadTrend();
+  if (id === 'notifications') renderNotifications();
+}
+
+// ================= 右侧通知中心 & 自定义确认弹窗（彻底取代原生 alert/confirm） =================
+let NOTIFY_AUTO_CLOSE_SEC = 60;
+const SEEN_NOTIF_IDS = new Set();
+let NOTIF_BOOTSTRAPPED = false;
+const ACTIVE_TOAST_TIMERS = new Map();
+let CONFIRM_RESOLVER = null;
+
+function appConfirm(title, message, opts = {}) {
+  return new Promise(resolve => {
+    CONFIRM_RESOLVER = resolve;
+    const mask = document.getElementById('confirm-modal');
+    const titleEl = document.getElementById('confirm-modal-title');
+    const bodyEl = document.getElementById('confirm-modal-body');
+    const okBtn = document.getElementById('confirm-modal-ok');
+    const cancelBtn = document.getElementById('confirm-modal-cancel');
+    if (titleEl) titleEl.textContent = title || '操作确认';
+    if (bodyEl) bodyEl.textContent = message || '';
+    if (okBtn) {
+      okBtn.textContent = opts.okText || '确认';
+      okBtn.className = opts.danger ? 'btn btn-red' : 'btn';
+    }
+    if (cancelBtn) cancelBtn.textContent = opts.cancelText || '取消';
+    mask.classList.add('open');
+    setTimeout(() => okBtn && okBtn.focus(), 40);
+  });
+}
+
+function resolveConfirmModal(accepted) {
+  const mask = document.getElementById('confirm-modal');
+  if (mask) mask.classList.remove('open');
+  if (CONFIRM_RESOLVER) {
+    const fn = CONFIRM_RESOLVER;
+    CONFIRM_RESOLVER = null;
+    fn(!!accepted);
+  }
+}
+
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && CONFIRM_RESOLVER) {
+    resolveConfirmModal(false);
+  }
+});
+
+function notifyLevelMeta(level) {
+  switch ((level || 'info').toLowerCase()) {
+    case 'success': return { label: '成功', icon: '✓', cls: 'ntf-success', badge: 'b-OK' };
+    case 'warn':    return { label: '告警', icon: '!', cls: 'ntf-warn',    badge: 'b-WARN' };
+    case 'error':   return { label: '错误', icon: '✕', cls: 'ntf-error',   badge: 'b-CRIT' };
+    default:        return { label: '信息', icon: 'i', cls: 'ntf-info',    badge: 'b-MANUAL' };
+  }
+}
+
+function dismissToast(toastKey) {
+  const entry = ACTIVE_TOAST_TIMERS.get(toastKey);
+  if (entry) {
+    if (entry.timeout) clearTimeout(entry.timeout);
+    if (entry.interval) clearInterval(entry.interval);
+    ACTIVE_TOAST_TIMERS.delete(toastKey);
+  }
+  const el = document.querySelector(`.ntf-toast[data-key="${CSS.escape(toastKey)}"]`);
+  if (el) {
+    el.classList.add('leaving');
+    setTimeout(() => el.remove(), 220);
+  }
+}
+
+function showNotifyToast(rec) {
+  const stack = document.getElementById('notify-stack');
+  if (!stack || !rec) return;
+  const sec = Math.max(5, parseInt(STATE.notify_auto_close_sec || NOTIFY_AUTO_CLOSE_SEC || 60, 10));
+  const toastKey = rec.id || ('local_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6));
+  // 避免重复渲染同 ID 通知
+  if (ACTIVE_TOAST_TIMERS.has(toastKey)) return;
+
+  const meta = notifyLevelMeta(rec.level);
+  const el = document.createElement('div');
+  el.className = `ntf-toast ${meta.cls}`;
+  el.dataset.key = toastKey;
+  el.innerHTML = `
+    <div class="ntf-head">
+      <div class="ntf-title-wrap">
+        <span class="ntf-icon">${meta.icon}</span>
+        <span class="ntf-title">${esc(rec.title || '系统通知')}</span>
+      </div>
+      <span class="ntf-source">${esc(rec.source || '系统')}</span>
+    </div>
+    <div class="ntf-body">${esc(rec.message || '')}</div>
+    <div class="ntf-foot">
+      <span class="ntf-timer" data-sec="${sec}">${sec} 秒后自动消失 · ${esc((rec.created_at || '').slice(11) || new Date().toTimeString().slice(0, 8))}</span>
+      <div class="row" style="gap:6px">
+        <button type="button" class="btn btn-gray btn-sm" style="padding:3px 9px;font-size:12px" onclick="switchTab('notifications')">历史</button>
+        <button type="button" class="btn btn-sm" style="padding:3px 12px;font-size:12px" onclick="confirmToastNotification('${esc(toastKey)}','${esc(rec.id || '')}')">确认</button>
+      </div>
+    </div>
+    <div class="ntf-progress"><div class="ntf-progress-bar" style="animation-duration:${sec}s"></div></div>
+  `;
+  stack.prepend(el);
+
+  // 最多同时堆叠 6 条，超出自动折叠最早一条（历史记录仍完整保留在通知中心）
+  const cards = stack.querySelectorAll('.ntf-toast:not(.leaving)');
+  if (cards.length > 6) {
+    const oldest = cards[cards.length - 1];
+    if (oldest && oldest.dataset.key) dismissToast(oldest.dataset.key);
+  }
+
+  let remain = sec;
+  const timerEl = el.querySelector('.ntf-timer');
+  const timePart = (rec.created_at || '').slice(11) || new Date().toTimeString().slice(0, 8);
+  const iv = setInterval(() => {
+    remain -= 1;
+    if (timerEl && remain > 0) {
+      timerEl.textContent = `${remain} 秒后自动消失 · ${timePart}`;
+    }
+  }, 1000);
+  const to = setTimeout(() => dismissToast(toastKey), sec * 1000);
+  ACTIVE_TOAST_TIMERS.set(toastKey, { timeout: to, interval: iv });
+}
+
+async function confirmToastNotification(toastKey, notifId) {
+  dismissToast(toastKey);
+  if (notifId && !notifId.startsWith('local_')) {
+    await ackNotification(notifId, false);
+  }
+}
+
+async function appNotify(level, title, message, source) {
+  const payload = {
+    level: level || 'info',
+    title: title || '系统通知',
+    message: message || '',
+    source: source || '系统'
+  };
+  try {
+    const res = await fetch('/api/notifications', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    const d = await res.json();
+    if (d.ok && d.notification) {
+      if (d.auto_close_sec) NOTIFY_AUTO_CLOSE_SEC = d.auto_close_sec;
+      SEEN_NOTIF_IDS.add(d.notification.id);
+      if (!Array.isArray(STATE.notifications)) STATE.notifications = [];
+      STATE.notifications.unshift(d.notification);
+      STATE.unread_notifications = typeof d.unread_count === 'number' ? d.unread_count : (STATE.unread_notifications || 0) + 1;
+      updateNotifyBadge();
+      renderNotifications();
+      showNotifyToast(d.notification);
+      return d.notification;
+    }
+  } catch (e) {}
+  // 降级：后端不可达时仍展示右侧通知
+  const localRec = {
+    id: 'local_' + Date.now(),
+    ...payload,
+    acknowledged: false,
+    created_at: new Date().toLocaleString('zh-CN', { hour12: false })
+  };
+  showNotifyToast(localRec);
+  return localRec;
+}
+
+function syncNotificationsFromState() {
+  if (STATE.notify_auto_close_sec) NOTIFY_AUTO_CLOSE_SEC = STATE.notify_auto_close_sec;
+  const list = Array.isArray(STATE.notifications) ? STATE.notifications : [];
+  if (!NOTIF_BOOTSTRAPPED) {
+    list.forEach(n => SEEN_NOTIF_IDS.add(n.id));
+    NOTIF_BOOTSTRAPPED = true;
+  } else {
+    // 发现后台新产生的通知（如定时巡检或一键巡检完成）时，自动在右侧弹出通知
+    const newlyArrived = list.filter(n => !SEEN_NOTIF_IDS.has(n.id));
+    newlyArrived.reverse().forEach(n => {
+      SEEN_NOTIF_IDS.add(n.id);
+      if (!n.acknowledged) showNotifyToast(n);
+    });
+  }
+  updateNotifyBadge();
+  renderNotifications();
+}
+
+function updateNotifyBadge() {
+  const badge = document.getElementById('nav-notify-badge');
+  const list = Array.isArray(STATE.notifications) ? STATE.notifications : [];
+  const unread = typeof STATE.unread_notifications === 'number'
+    ? STATE.unread_notifications
+    : list.filter(n => !n.acknowledged).length;
+  if (badge) {
+    if (unread > 0) {
+      badge.textContent = unread > 99 ? '99+' : String(unread);
+      badge.style.display = 'inline-block';
+    } else {
+      badge.style.display = 'none';
+    }
+  }
+}
+
+function renderNotifications() {
+  const list = Array.isArray(STATE.notifications) ? STATE.notifications : [];
+  const lvlFlt = document.getElementById('ntf-level-filter')?.value || '';
+  const stFlt = document.getElementById('ntf-status-filter')?.value || '';
+  const srcFlt = document.getElementById('ntf-source-filter')?.value || '';
+  const kw = (document.getElementById('ntf-keyword')?.value || '').trim().toLowerCase();
+
+  // 动态刷新来源筛选下拉框
+  const srcSel = document.getElementById('ntf-source-filter');
+  if (srcSel) {
+    const sources = [...new Set(list.map(n => n.source || '系统'))].sort();
+    srcSel.innerHTML = '<option value="">全部模块</option>' + sources.map(s => `<option value="${esc(s)}">${esc(s)}</option>`).join('');
+    srcSel.value = sources.includes(srcFlt) ? srcFlt : '';
+  }
+
+  const totalEl = document.getElementById('ntf-kpi-total');
+  const unreadEl = document.getElementById('ntf-kpi-unread');
+  const alertEl = document.getElementById('ntf-kpi-alert');
+  const ttlEl = document.getElementById('ntf-kpi-ttl');
+  if (totalEl) totalEl.textContent = String(list.length);
+  if (unreadEl) unreadEl.textContent = String(list.filter(n => !n.acknowledged).length);
+  if (alertEl) alertEl.textContent = String(list.filter(n => n.level === 'warn' || n.level === 'error').length);
+  if (ttlEl) ttlEl.textContent = `${STATE.notify_auto_close_sec || NOTIFY_AUTO_CLOSE_SEC || 60} 秒`;
+
+  const activeSrc = srcSel ? srcSel.value : '';
+  const filtered = list.filter(n => {
+    if (lvlFlt && n.level !== lvlFlt) return false;
+    if (stFlt === 'unread' && n.acknowledged) return false;
+    if (stFlt === 'ack' && !n.acknowledged) return false;
+    if (activeSrc && (n.source || '系统') !== activeSrc) return false;
+    if (kw && !(`${n.title} ${n.message} ${n.source} ${n.created_at}`.toLowerCase().includes(kw))) return false;
+    return true;
+  });
+
+  const tb = document.getElementById('notifications-tbody');
+  if (!tb) return;
+  tb.innerHTML = filtered.map(n => {
+    const meta = notifyLevelMeta(n.level);
+    const preview = (n.message || '').length > 140 ? (n.message.slice(0, 140) + '...') : (n.message || '-');
+    return `<tr style="${n.acknowledged ? '' : 'background:#f8fbff'}">
+      <td style="white-space:nowrap;font-size:12px;color:var(--muted)">${esc(n.created_at)}</td>
+      <td style="white-space:nowrap"><span class="badge ${meta.badge}">${meta.label}</span></td>
+      <td style="white-space:nowrap"><span class="badge" style="background:#eef5fc;color:#1b6ca8">${esc(n.source || '系统')}</span></td>
+      <td><b>${esc(n.title)}</b></td>
+      <td style="white-space:pre-line;max-width:420px;word-break:break-word">${esc(preview)}</td>
+      <td style="white-space:nowrap">${n.acknowledged
+        ? `<span class="badge b-OK">已确认</span>${n.ack_at ? `<div style="font-size:11px;color:var(--muted);margin-top:2px">${esc(n.ack_at)}</div>` : ''}`
+        : '<span class="badge b-WARN">待确认</span>'}</td>
+      <td class="row" style="gap:6px;white-space:nowrap">
+        ${n.acknowledged ? '' : `<button class="btn btn-green btn-sm" onclick="ackNotification('${esc(n.id)}', false)">确认</button>`}
+        <button class="btn btn-gray btn-sm" onclick="viewNotificationDetail('${esc(n.id)}')">详情</button>
+        <button class="btn btn-red btn-sm" onclick="deleteNotification('${esc(n.id)}')">删除</button>
+      </td>
+    </tr>`;
+  }).join('') || '<tr><td colspan="7" style="text-align:center;color:var(--muted)">暂无历史通知记录</td></tr>';
+}
+
+function viewNotificationDetail(id) {
+  const n = (STATE.notifications || []).find(x => x.id === id);
+  if (!n) return;
+  const meta = notifyLevelMeta(n.level);
+  const body = `
+    <div class="kv-grid">
+      <div><b>通知标题：</b>${esc(n.title)}</div>
+      <div><b>级别：</b><span class="badge ${meta.badge}">${meta.label}</span></div>
+      <div><b>来源模块：</b>${esc(n.source || '系统')}</div>
+      <div><b>触发时间：</b>${esc(n.created_at)}</div>
+      <div><b>确认状态：</b>${n.acknowledged ? '已确认（' + esc(n.ack_at || '-') + '）' : '待确认'}</div>
+      <div><b>通知 ID：</b><code>${esc(n.id)}</code></div>
+    </div>
+    <h4 style="margin:10px 0 6px;color:var(--primary)">完整通知内容</h4>
+    <pre style="white-space:pre-wrap;word-break:break-word;background:#f8fafc;border:1px solid var(--border);padding:12px 14px;border-radius:6px;font-size:13px;line-height:1.7;margin:0">${esc(n.message || '(无详细内容)')}</pre>
+  `;
+  openDetailModal(`通知详情 · ${n.title}`, body, `${n.source || '系统'} · ${n.created_at}`, n.acknowledged ? '' : '标记已确认', n.acknowledged ? null : () => ackNotification(n.id, false));
+}
+
+async function ackNotification(id, ackAll) {
+  try {
+    const res = await fetch('/api/notifications/ack', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(ackAll ? { all: true } : { id })
+    });
+    const d = await res.json();
+    if (d.ok) {
+      const nowStr = new Date().toLocaleString('zh-CN', { hour12: false });
+      (STATE.notifications || []).forEach(n => {
+        if (ackAll || n.id === id) {
+          n.acknowledged = true;
+          if (!n.ack_at) n.ack_at = nowStr;
+        }
+      });
+      STATE.unread_notifications = typeof d.unread_count === 'number' ? d.unread_count : 0;
+      if (ackAll) {
+        for (const k of [...ACTIVE_TOAST_TIMERS.keys()]) dismissToast(k);
+      }
+      updateNotifyBadge();
+      renderNotifications();
+    }
+  } catch (e) {}
+}
+
+async function deleteNotification(id) {
+  if (!(await appConfirm('删除通知记录', '确认删除该条历史通知记录？', { danger: true, okText: '确认删除' }))) return;
+  await fetch('/api/notifications?id=' + encodeURIComponent(id), { method: 'DELETE' });
+  STATE.notifications = (STATE.notifications || []).filter(n => n.id !== id);
+  STATE.unread_notifications = STATE.notifications.filter(n => !n.acknowledged).length;
+  updateNotifyBadge();
+  renderNotifications();
+}
+
+async function clearAllNotifications() {
+  if (!(await appConfirm('清空全部历史通知', '确认清空「通知中心」里的全部历史通知记录？此操作不可恢复。', { danger: true, okText: '确认清空' }))) return;
+  await fetch('/api/notifications?all=1', { method: 'DELETE' });
+  STATE.notifications = [];
+  STATE.unread_notifications = 0;
+  for (const k of [...ACTIVE_TOAST_TIMERS.keys()]) dismissToast(k);
+  updateNotifyBadge();
+  renderNotifications();
 }
 
 function setDailyFilter(f, btn) {
@@ -1166,6 +1583,7 @@ async function loadState(keepActive) {
   renderSchedules();
   renderSettings();
   renderHistory();
+  syncNotificationsFromState();
   updateProgress(STATE.run_status);
 }
 
@@ -1323,10 +1741,10 @@ async function exportDetailModalWord() {
     const d = await res.json();
     if (d.canceled) return;
     if (d.ok) {
-      alert('✅ Word 报告已导出至：\n' + d.path);
+      appNotify('success', '详情 Word 报告导出成功', '已保存至：\n' + d.path, '报告导出');
       return;
     }
-    alert('❌ 导出 Word 失败：' + (d.error || '未知错误'));
+    appNotify('error', '导出 Word 失败', d.error || '未知错误', '报告导出');
   } catch (e) {
     // 浏览器环境降级直接下载 .docx
     const res = await fetch('/api/export/detail-word', {
@@ -1334,7 +1752,7 @@ async function exportDetailModalWord() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload)
     });
-    if (!res.ok) { alert('❌ 导出 Word 失败'); return; }
+    if (!res.ok) { appNotify('error', '导出 Word 失败', '服务端生成 Word 文档失败', '报告导出'); return; }
     const blob = await res.blob();
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
@@ -1342,6 +1760,7 @@ async function exportDetailModalWord() {
     document.body.appendChild(a);
     a.click();
     setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+    appNotify('success', '详情 Word 报告已下载', '文件名：' + filename, '报告导出');
   }
 }
 
@@ -2187,15 +2606,16 @@ async function startRun(taskType) {
   const catCls = taskType === 'daily' ? '.daily-cat:checked' : '.comp-cat:checked';
   const hostIds = [...(RUN_SELECTED[mode] || new Set())];
   const cats = [...document.querySelectorAll(catCls)].map(b => b.value);
-  if (!hostIds.length) { alert('请至少选择一台主机'); return; }
-  if (!cats.length) { alert('请至少保留一个巡检项目'); return; }
+  const srcName = taskType === 'daily' ? '日常巡检' : '等保合规';
+  if (!hostIds.length) { appNotify('warn', '未选择主机', '请至少选择一台主机后再启动任务。', srcName); return; }
+  if (!cats.length) { appNotify('warn', '未选择巡检项目', '请至少保留一个巡检项目。', srcName); return; }
 
   const res = await fetch('/api/run', {
     method:'POST', headers:{'Content-Type':'application/json'},
     body:JSON.stringify({ host_ids: hostIds, categories: cats, task_type: taskType })
   });
   const d = await res.json();
-  if (!res.ok || d.error) { alert(d.error || '启动失败'); return; }
+  if (!res.ok || d.error) { appNotify('error', '启动巡检失败', d.error || '启动失败', srcName); return; }
   switchTab(taskType === 'daily' ? 'daily-overview' : 'comp-overview');
   beginPoll();
 }
@@ -2223,8 +2643,8 @@ async function exportWord(mode, runId) {
     });
     const d = await res.json();
     if (d.canceled) return;
-    if (d.ok) { alert('✅ Word 报告已导出至：\n' + d.path); return; }
-    alert('❌ 导出 Word 失败：' + (d.error || '未知错误'));
+    if (d.ok) { appNotify('success', 'Word 报告导出成功', '已保存至：\n' + d.path, '报告导出'); return; }
+    appNotify('error', '导出 Word 失败', d.error || '未知错误', '报告导出');
   } catch (e) {
     window.location.href = `/api/report/word?run_id=${encodeURIComponent(rid)}&mode=${encodeURIComponent(mode || '')}`;
   }
@@ -2237,7 +2657,7 @@ async function printReport(mode, runId) {
     const res = await fetch(`/api/report/print-html?run_id=${encodeURIComponent(rid)}&mode=${encodeURIComponent(mode || '')}`);
     if (!res.ok) {
       const txt = await res.text();
-      alert('❌ 准备打印失败：' + (txt || '未找到可打印的报告数据'));
+      appNotify('error', '准备打印失败', txt || '未找到可打印的报告数据', '报告打印');
       return;
     }
     const htmlStr = await res.text();
@@ -2253,7 +2673,7 @@ async function printReport(mode, runId) {
     `;
     triggerPrintArea();
   } catch (e) {
-    alert('❌ 打印失败：' + e.message);
+    appNotify('error', '打印失败', e.message || '未知错误', '报告打印');
   }
 }
 
@@ -2262,8 +2682,8 @@ async function exportAllDataJSON() {
     const res = await fetch('/api/dialog/export-json', { method: 'POST' });
     const d = await res.json();
     if (d.canceled) return;
-    if (d.ok) { alert('✅ 所有巡检与等保数据已保存为 JSON：\n' + d.path); return; }
-    alert('❌ 导出 JSON 失败：' + (d.error || '未知错误'));
+    if (d.ok) { appNotify('success', '全量数据 JSON 导出成功', '所有巡检与等保数据已保存至：\n' + d.path, '系统设置'); return; }
+    appNotify('error', '导出 JSON 失败', d.error || '未知错误', '系统设置');
   } catch (e) {
     window.location.href = '/api/data/export-json';
   }
@@ -2274,8 +2694,8 @@ async function backupDBNative() {
     const res = await fetch('/api/dialog/backup-db', { method: 'POST' });
     const d = await res.json();
     if (d.canceled) return;
-    if (d.ok) { alert('✅ 数据库已备份至：\n' + d.path); return; }
-    alert('❌ 备份失败：' + (d.error || '未知错误'));
+    if (d.ok) { appNotify('success', '数据库备份成功', '数据库已备份至：\n' + d.path, '系统设置'); return; }
+    appNotify('error', '数据库备份失败', d.error || '未知错误', '系统设置');
   } catch (e) {
     window.location.href = '/api/db/backup';
   }
@@ -2343,6 +2763,8 @@ function renderCoverage() {
 }
 
 // ================= 安全加固 =================
+let LAST_SINGLE_ADVICE_MD = '';
+
 function renderHarden() {
   const run = ACTIVE_COMP || STATE.latest_compliance;
   const sel = document.getElementById('harden-host-sel');
@@ -2365,7 +2787,8 @@ function renderHarden() {
         <td style="white-space:nowrap">${compBadgeHTML(c)}</td>
         <td>${esc(c.detail)}</td>
         <td>${c.advice ? `<code>${esc(c.advice)}</code>` : '-'}</td>
-        <td class="row" style="gap:6px">
+        <td class="row" style="gap:6px;flex-wrap:wrap">
+          <button class="btn btn-sm" style="background:#7c3aed" onclick="generateSingleHardenAdvice('${esc(r.key)}','${esc(c.id)}',this)">AI生成修改意见</button>
           ${canAuto
             ? `<button class="btn btn-red btn-sm" onclick="applyHardenFix('${esc(r.host_id)}','${esc(r.name)}','${esc(c.id)}','${esc(c.title)}')">在线修改</button>`
             : `<button class="btn btn-gray btn-sm" onclick="manualHarden('${esc(r.name)}','${esc(c.id)}','${esc(c.title)}','${esc(c.advice)}')">人工处理</button>`}
@@ -2377,10 +2800,79 @@ function renderHarden() {
   document.getElementById('harden-tbody').innerHTML = rows.join('') || '<tr><td colspan="8" style="color:var(--muted)">暂无待整改合规项，请先执行等保合规检测，或当前均已合规。</td></tr>';
 }
 
+async function generateSingleHardenAdvice(hostKey, checkId, btn) {
+  const run = ACTIVE_COMP || STATE.latest_compliance;
+  if (!run) {
+    appNotify('warn', '暂无合规数据', '请先执行一次等保合规检测后再生成修改意见。', '安全加固');
+    return;
+  }
+  const origTxt = btn ? btn.textContent : '';
+  if (btn) { btn.disabled = true; btn.textContent = '生成中...'; }
+  try {
+    const res = await fetch('/api/ai/harden-advice', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ run_id: run.id, host_key: hostKey, check_id: checkId })
+    });
+    const d = await res.json();
+    if (!d.ok || !d.advice) {
+      appNotify('error', 'AI 生成修改意见失败', d.error || '未能生成修改意见', '安全加固');
+      return;
+    }
+    const a = d.advice;
+    LAST_SINGLE_ADVICE_MD = a.markdown || '';
+    const bCls = a.level === 'CRIT' ? 'b-CRIT' : 'b-WARN';
+    const isLLM = a.mode === 'llm';
+    const structuredBlock = `
+      <div class="kv-grid">
+        <div><b>目标主机：</b>${esc(a.host_name)} (${esc(a.host_ip)})</div>
+        <div><b>当前操作系统：</b>${esc(a.host_os || '-')}</div>
+        <div><b>内核 / 架构：</b>${esc(a.host_kernel || '-')}${a.host_arch ? ' / ' + esc(a.host_arch) : ''}</div>
+        <div><b>检查项：</b>[${esc(a.check_id)}] ${esc(a.title)} <span class="badge ${bCls}">${esc(a.priority || a.level)}</span></div>
+        <div><b>所属控制域：</b>${esc(a.domain || '-')}</div>
+        <div><b>分析引擎 / 耗时：</b><code>${esc(a.model)}</code> · ${a.duration_ms || 0} ms</div>
+        <div style="grid-column:1/-1"><b>当前核查结果：</b><code>${esc(a.current_detail || '-')}</code></div>
+      </div>
+      ${isLLM ? `
+        <h4 style="margin:10px 0 6px;color:var(--primary)">AI 针对当前系统与当前问题的定向修改意见</h4>
+        <pre style="white-space:pre-wrap;word-break:break-word;background:#0f172a;color:#e2e8f0;padding:14px 16px;border-radius:6px;font-size:12.5px;line-height:1.75;margin:0">${esc(a.markdown || '')}</pre>
+      ` : `
+        <table>
+          <thead><tr><th style="width:150px">维度</th><th>针对当前系统与当前问题的定向修改意见</th></tr></thead>
+          <tbody>
+            <tr><td><b>风险分析</b></td><td>${esc(a.risk_analysis || '-')}</td></tr>
+            <tr><td><b>当前系统适配说明</b></td><td style="white-space:pre-line">${esc(a.os_note || '-')}</td></tr>
+            <tr><td><b>推荐修改步骤</b></td><td style="white-space:pre-line">${esc(a.fix_steps || '-')}</td></tr>
+            <tr><td><b>参考加固命令</b></td><td>${a.fix_command ? `<code>${esc(a.fix_command)}</code>` : '-'}</td></tr>
+            <tr><td><b>修改后验证命令</b></td><td>${a.verify_command ? `<code>${esc(a.verify_command)}</code>` : '-'}</td></tr>
+            <tr><td><b>业务影响与回滚方案</b></td><td>${esc(a.rollback_hint || '-')}</td></tr>
+          </tbody>
+        </table>
+      `}
+    `;
+    openDetailModal(
+      `AI 修改意见 · [${a.check_id}] ${a.title}`,
+      structuredBlock,
+      `${a.host_name} (${a.host_ip}) · ${a.host_os || 'Linux'} · 引擎：${a.model}`,
+      '复制修改意见',
+      () => {
+        navigator.clipboard?.writeText(LAST_SINGLE_ADVICE_MD).then(
+          () => appNotify('success', '已复制修改意见', `[${a.check_id}] ${a.title} 的修改意见已复制到剪贴板。`, '安全加固'),
+          () => appNotify('warn', '复制失败', '浏览器未授予剪贴板权限，请手动选中复制。', '安全加固')
+        );
+      }
+    );
+    appNotify('success', `AI 修改意见已生成 · [${a.check_id}]`, `已针对 ${a.host_name}（${a.host_os || 'Linux'}）的「${a.title}」生成定向修改意见（引擎：${a.model}）。`, '安全加固');
+  } catch (e) {
+    appNotify('error', 'AI 生成修改意见异常', e.message || '网络或服务异常', '安全加固');
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = origTxt || 'AI生成修改意见'; }
+  }
+}
+
 async function applyHardenFix(hostId, hostName, checkId, title) {
   const impact = HARDEN_IMPACT[checkId] || "该操作将修改主机安全配置，可能影响相关业务，请谨慎确认。";
   const msg =
-    `⚠️ 等保合规安全加固变更确认\n\n` +
     `主机：${hostName}\n` +
     `检查项：[${checkId}] ${title}\n\n` +
     `【影响业务说明】\n${impact}\n\n` +
@@ -2390,7 +2882,7 @@ async function applyHardenFix(hostId, hostName, checkId, title) {
     `3. 建议保留配置备份；\n` +
     `4. 变更完成后重新执行合规检测以验证加固效果。\n\n` +
     `确认要执行在线修改吗？`;
-  if (!confirm(msg)) return;
+  if (!(await appConfirm('⚠️ 等保合规安全加固变更确认', msg, { danger: true, okText: '确认执行在线修改' }))) return;
 
   const res = await fetch('/api/harden/apply', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -2398,24 +2890,22 @@ async function applyHardenFix(hostId, hostName, checkId, title) {
   });
   const d = await res.json();
   if (d.ok) {
-    alert(`✅ 修复命令已执行成功。\n\n输出：${d.output || '(无)'}\n\n请重新执行一次合规检测以验证加固效果。`);
+    appNotify('success', `在线修改执行成功 · [${checkId}]`, `主机：${hostName}\n输出：${d.output || '(无)'}\n\n请重新执行一次合规检测以验证加固效果。`, '安全加固');
     await loadState(true);
   } else if (d.need_sudo) {
-    alert(`⚠️ 权限不足，无法执行在线修改\n\n${d.error || '当前账号权限不足，无法执行系统配置变更，请在维护窗口手动处理。'}`);
+    appNotify('warn', `权限不足，无法执行在线修改 · [${checkId}]`, `主机：${hostName}\n${d.error || '当前账号权限不足，无法执行系统配置变更，请在维护窗口手动处理。'}`, '安全加固');
   } else {
-    alert(`❌ 执行失败：${d.error || '未知错误'}`);
+    appNotify('error', `在线修改执行失败 · [${checkId}]`, `主机：${hostName}\n${d.error || '未知错误'}`, '安全加固');
   }
 }
 
 function manualHarden(hostName, checkId, title, advice) {
   const impact = HARDEN_IMPACT[checkId] || "该操作将修改主机安全配置，可能影响相关业务，请谨慎确认。";
-  alert(
-    `⚠️ 等保合规安全加固（需人工处理）\n\n` +
-    `主机：${hostName}\n` +
-    `检查项：[${checkId}] ${title}\n\n` +
-    `【影响业务说明】\n${impact}\n\n` +
-    `【建议人工命令】\n${advice || '请参照等保合规基线文档人工处理'}\n\n` +
-    `该项目涉及参数解析或高风险操作，未开放自动在线修改，请在维护窗口手动执行。`
+  appNotify(
+    'warn',
+    `人工处理指引 · [${checkId}] ${title}`,
+    `主机：${hostName}\n\n【影响业务说明】\n${impact}\n\n【建议人工命令】\n${advice || '请参照等保合规基线文档人工处理'}\n\n该项目涉及参数解析或高风险操作，未开放自动在线修改，请在维护窗口手动执行。`,
+    '安全加固'
   );
 }
 
@@ -2618,23 +3108,26 @@ async function runScheduleNow(id) {
     body: JSON.stringify({ id, action: 'run_now' })
   });
   const d = await res.json();
-  if (!d.ok) { alert(d.error || '触发失败'); return; }
+  if (!d.ok) { appNotify('error', '触发定时任务失败', d.error || '触发失败', '定时任务'); return; }
+  appNotify('info', '定时任务已立即触发', '任务正在后台并发执行，请稍候查看结果。', '定时任务');
   await loadState(true);
   beginPoll();
 }
 
 async function pauseAllSchedules() {
-  if (!confirm('确认暂停全部定时任务？')) return;
+  if (!(await appConfirm('暂停全部定时任务', '确认暂停全部定时任务？', { danger: false, okText: '全部暂停' }))) return;
   await fetch('/api/schedules/action', {
     method:'POST', headers:{'Content-Type':'application/json'},
     body: JSON.stringify({ action: 'pause_all' })
   });
+  appNotify('info', '已暂停全部定时任务', '所有定时任务已设为暂停状态。', '定时任务');
   await loadState(true);
 }
 
 async function deleteSchedule(id) {
-  if (!confirm('确认删除该定时任务？')) return;
+  if (!(await appConfirm('删除定时任务', '确认删除该定时任务？', { danger: true, okText: '确认删除' }))) return;
   await fetch('/api/schedules?id=' + encodeURIComponent(id), { method:'DELETE' });
+  appNotify('success', '定时任务已删除', '选定的定时任务已删除。', '定时任务');
   await loadState(true);
 }
 
@@ -2687,12 +3180,14 @@ async function viewRun(id) {
 
 async function setBaseline(id) {
   await fetch('/api/baseline', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ run_id: id }) });
+  appNotify('success', '已设置对比基线', `批次 ${id} 已设为基线对比基准。`, '历史报告');
   await loadState(true);
 }
 
 async function deleteRun(id) {
-  if (!confirm('确认删除该历史批次？')) return;
+  if (!(await appConfirm('删除历史批次', `确认删除历史批次 ${id}？删除后不可恢复。`, { danger: true, okText: '确认删除' }))) return;
   await fetch('/api/run/delete?id=' + encodeURIComponent(id), { method:'DELETE' });
+  appNotify('success', '历史批次已删除', `批次 ${id} 已删除。`, '历史报告');
   await loadState(false);
 }
 
@@ -2831,8 +3326,9 @@ async function testHost(savedId) {
 }
 
 async function deleteHost(id) {
-  if (!confirm('确认删除该主机？')) return;
+  if (!(await appConfirm('删除主机', '确认删除该主机？删除后其加密凭据也将一并移除。', { danger: true, okText: '确认删除' }))) return;
   await fetch('/api/hosts?id=' + encodeURIComponent(id), { method:'DELETE' });
+  appNotify('success', '主机已删除', '目标主机已从主机清单移除。', '主机管理');
   await loadState(true);
 }
 
@@ -3114,9 +3610,10 @@ async function runAICompliance() {
 }
 
 async function deleteAIReview(id) {
-  if (!confirm('确认删除该条 AI 评估记录？')) return;
+  if (!(await appConfirm('删除 AI 评估记录', '确认删除该条 AI 评估记录？删除后不可恢复。', { danger: true, okText: '确认删除' }))) return;
   await fetch('/api/ai/reviews?id=' + encodeURIComponent(id), { method:'DELETE' });
   if (ACTIVE_AI_REVIEW && ACTIVE_AI_REVIEW.id === id) ACTIVE_AI_REVIEW = null;
+  appNotify('success', '已删除 AI 评估记录', `评估记录 ${id} 已删除。`, 'AI 合规评估');
   await loadState(true);
 }
 
@@ -3140,8 +3637,8 @@ async function exportAIWord() {
     });
     const d = await res.json();
     if (d.canceled) return;
-    if (d.ok) { alert('✅ AI 合规评估 Word 报告已导出至：\n' + d.path); return; }
-    alert('❌ 导出 Word 失败：' + (d.error || '未知错误'));
+    if (d.ok) { appNotify('success', 'AI 合规评估 Word 导出成功', '已保存至：\n' + d.path, '报告导出'); return; }
+    appNotify('error', '导出 Word 失败', d.error || '未知错误', '报告导出');
   } catch (e) {
     window.location.href = `/api/export/ai-word?id=${encodeURIComponent(ACTIVE_AI_REVIEW.id)}`;
   }
@@ -3215,7 +3712,7 @@ async function saveAIConfig() {
 }
 
 async function clearAIApiKey() {
-  if (!confirm('确认清除已保存的 AI API Key？')) return;
+  if (!(await appConfirm('清除 AI API Key', '确认清除已保存的 AI API Key？清除后外部大模型鉴权将失效。', { danger: true, okText: '确认清除' }))) return;
   const payload = {
     enabled: document.getElementById('ai-enabled').checked,
     base_url: document.getElementById('ai-base-url').value.trim(),
@@ -3227,7 +3724,10 @@ async function clearAIApiKey() {
   const res = await fetch('/api/ai/config', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload) });
   const d = await res.json();
   showMsg('ai-cfg-msg', !!d.ok, d.ok ? '已清除 AI API Key' : (d.error || '操作失败'));
-  if (d.ok) await loadState(true);
+  if (d.ok) {
+    appNotify('info', '已清除 AI API Key', '本地加密保存的 AI API Key 已清除。', '系统设置');
+    await loadState(true);
+  }
 }
 
 async function testAIConnection() {
@@ -3252,7 +3752,7 @@ async function hideToTray() {
 }
 
 async function shutdownApp() {
-  if (!confirm('确认彻底退出数普智能巡检服务？（退出后后台定时巡检将停止；如需后台驻留可点击“隐藏到托盘”或直接关闭窗口）')) return;
+  if (!(await appConfirm('退出程序', '确认彻底退出数普智能巡检服务？\n退出后后台定时巡检将停止；如需后台驻留可点击“隐藏到托盘”或直接关闭窗口。', { danger: true, okText: '彻底退出' }))) return;
   try { await fetch('/api/shutdown', { method: 'POST' }); } catch (e) {}
 }
 
