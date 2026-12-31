@@ -582,6 +582,18 @@ func newID(prefix string) string {
 	return prefix + hex.EncodeToString(b)
 }
 
+// newBatchID 生成历史报告批次号：年月日时间_4位随机字母（如 20261231024215_ABCD）
+func newBatchID() string {
+	const letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+	raw := make([]byte, 4)
+	_, _ = rand.Read(raw)
+	suffix := make([]byte, 4)
+	for i := 0; i < 4; i++ {
+		suffix[i] = letters[int(raw[i])%len(letters)]
+	}
+	return time.Now().Format("20060102150405") + "_" + string(suffix)
+}
+
 // ---------------------- 凭据加密（AES-256-GCM） ----------------------
 
 type Crypto struct {
@@ -961,6 +973,32 @@ func populateRunExtraCounts(rec *RunRecord) {
 func (s *SQLStore) ListRuns(limit int) ([]RunRecord, error) {
 	rows, err := s.db.Query(`SELECT id, time, trigger_name, task_type, categories, total, online, offline, crit_total, warn_total, ok_total, avg_score, duration_ms, results
 		FROM runs ORDER BY time DESC LIMIT ?`, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var list []RunRecord
+	for rows.Next() {
+		var rec RunRecord
+		var resultsJSON, catsJSON string
+		if err := rows.Scan(&rec.ID, &rec.Time, &rec.Trigger, &rec.TaskType, &catsJSON, &rec.Total, &rec.Online, &rec.Offline,
+			&rec.CritTotal, &rec.WarnTotal, &rec.OkTotal, &rec.AvgScore, &rec.DurationMS, &resultsJSON); err != nil {
+			continue
+		}
+		if rec.TaskType == "" {
+			rec.TaskType = "daily"
+		}
+		_ = json.Unmarshal([]byte(catsJSON), &rec.Categories)
+		_ = json.Unmarshal([]byte(resultsJSON), &rec.Results)
+		populateRunExtraCounts(&rec)
+		list = append(list, rec)
+	}
+	return list, nil
+}
+
+func (s *SQLStore) ListAllRuns() ([]RunRecord, error) {
+	rows, err := s.db.Query(`SELECT id, time, trigger_name, task_type, categories, total, online, offline, crit_total, warn_total, ok_total, avg_score, duration_ms, results
+		FROM runs ORDER BY time DESC`)
 	if err != nil {
 		return nil, err
 	}
@@ -2485,11 +2523,7 @@ elif sudo -n true 2>/dev/null; then
   sudo -n sh -c %s
 else
   echo "SUDO_PASSWORD_REQUIRED" >&2
-  echo "当前用户 $(id -un) 不是 root，且未配置免密 sudo。" >&2
-  echo "请选择：" >&2
-  echo "  1) 使用 root 账号巡检；" >&2
-  echo "  2) 为该用户配置 NOPASSWD sudo（visudo）；" >&2
-  echo "  3) 手动登录主机执行建议命令。" >&2
+  echo "当前用户 $(id -un) 权限不足，无法执行系统配置修改，请检查账号权限或手动登录主机处理。" >&2
   exit 126
 fi`, quoted, quoted)
 }
@@ -2614,7 +2648,7 @@ func (srv *Server) triggerInspection(hostIDs []string, categories []string, task
 		}
 
 		rec := RunRecord{
-			ID:         newID("R"),
+			ID:         newBatchID(),
 			Time:       nowStr,
 			Trigger:    trigger,
 			TaskType:   taskType,
@@ -2740,13 +2774,13 @@ func buildReportHTML(run RunRecord, prof ReportProfile, mode string) string {
 		if isDaily {
 			title = "Linux 日常巡检详细报告"
 		} else {
-			title = "等保合规执行标准 GB/T 22239-2019 检测报告"
+			title = "等保合规检测报告"
 		}
 	} else {
 		if isDaily {
 			title += " · 日常巡检详细报告"
 		} else {
-			title += " · 等保合规执行标准 GB/T 22239-2019 报告"
+			title += " · 等保合规报告"
 		}
 	}
 
@@ -2883,9 +2917,9 @@ pre{background:#f8fafc;border:1px solid #e2e8f0;padding:8px;border-radius:4px;wh
 			b.WriteString("</tbody></table>")
 		}
 	} else {
-		// 等保合规执行标准 GB/T 22239-2019 报告
+		// 等保合规报告
 		b.WriteString("<div class=\"kpi\">")
-		b.WriteString(fmt.Sprintf("<div>GB/T 22239-2019 合规率<b>%.1f%%</b></div>", run.AvgScore))
+		b.WriteString(fmt.Sprintf("<div>等保合规率<b>%.1f%%</b></div>", run.AvgScore))
 		b.WriteString(fmt.Sprintf("<div>在线主机<b>%d / %d</b></div>", run.Online, run.Total))
 		b.WriteString(fmt.Sprintf("<div>高风险不合规<b style=\"color:#b91c1c\">%d</b></div>", run.CritTotal))
 		b.WriteString(fmt.Sprintf("<div>部分合规 / 中低风险<b style=\"color:#b45309\">%d</b></div>", run.WarnTotal))
@@ -2898,7 +2932,7 @@ pre{background:#f8fafc;border:1px solid #e2e8f0;padding:8px;border-radius:4px;wh
 		}
 		b.WriteString("</div>")
 
-		b.WriteString("<h2>一、等保合规执行标准 GB/T 22239-2019 控制域汇总</h2>")
+		b.WriteString("<h2>一、等保合规控制域汇总</h2>")
 		domainSet := map[string]bool{}
 		var domains []string
 		for _, d := range complianceDomains {
@@ -2956,7 +2990,7 @@ pre{background:#f8fafc;border:1px solid #e2e8f0;padding:8px;border-radius:4px;wh
 		}
 		b.WriteString("</tbody></table>")
 
-		b.WriteString("<h2>二、等保合规执行标准 GB/T 22239-2019 逐项核查明细</h2>")
+		b.WriteString("<h2>二、等保合规逐项核查明细</h2>")
 		for _, r := range run.Results {
 			if !r.Reachable {
 				continue
@@ -2984,7 +3018,7 @@ pre{background:#f8fafc;border:1px solid #e2e8f0;padding:8px;border-radius:4px;wh
 		}
 	}
 
-	b.WriteString("<div class=\"meta\" style=\"margin-top:24px\">由数普智能巡检服务（SUPOOL）生成 · 等保合规执行标准 GB/T 22239-2019 / 日常巡检分离版</div>")
+	b.WriteString("<div class=\"meta\" style=\"margin-top:24px\">由数普智能巡检服务（SUPOOL）生成 · 等保合规 / 日常巡检分离版</div>")
 	b.WriteString("</body></html>")
 	return b.String()
 }
@@ -3454,24 +3488,27 @@ func (srv *Server) handleBaseline(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
 
-func (srv *Server) handleReportExport(w http.ResponseWriter, r *http.Request) {
-	runID := r.URL.Query().Get("run_id")
-	mode := r.URL.Query().Get("mode")
+func (srv *Server) resolveRunForExport(runID, mode string) (RunRecord, string, error) {
 	var run RunRecord
 	if runID != "" {
 		rec, err := srv.store.GetRun(runID)
 		if err != nil {
-			http.Error(w, "未找到该批次", http.StatusNotFound)
-			return
+			return RunRecord{}, "", errors.New("未找到该巡检批次")
 		}
 		run = rec
 	} else {
-		runs, _ := srv.store.ListRuns(1)
-		if len(runs) == 0 {
-			http.Error(w, "暂无巡检数据", http.StatusNotFound)
-			return
+		runs, _ := srv.store.ListRuns(50)
+		found := false
+		for _, rec := range runs {
+			if mode == "" || rec.TaskType == mode {
+				run = rec
+				found = true
+				break
+			}
 		}
-		run = runs[0]
+		if !found {
+			return RunRecord{}, "", errors.New("暂无可导出的巡检数据")
+		}
 	}
 	if mode == "" {
 		mode = run.TaskType
@@ -3479,34 +3516,122 @@ func (srv *Server) handleReportExport(w http.ResponseWriter, r *http.Request) {
 	if mode == "" {
 		mode = "daily"
 	}
+	return run, mode, nil
+}
+
+func sanitizeFilename(name, fallback string) string {
+	name = strings.TrimSpace(name)
+	for _, bad := range []string{"<", ">", ":", `"`, "/", "\\", "|", "?", "*"} {
+		name = strings.ReplaceAll(name, bad, "_")
+	}
+	if name == "" {
+		return fallback
+	}
+	return name
+}
+
+func (srv *Server) handleReportWord(w http.ResponseWriter, r *http.Request) {
+	run, mode, err := srv.resolveRunForExport(r.URL.Query().Get("run_id"), r.URL.Query().Get("mode"))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusNotFound)
+		return
+	}
+	docx, err := buildReportDOCX(run, srv.store.GetProfile(), mode)
+	if err != nil {
+		http.Error(w, "生成 Word 报告失败: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+	prefix := "supool-daily"
+	if mode == "compliance" {
+		prefix = "supool-compliance"
+	}
+	w.Header().Set("Content-Type", "application/vnd.openxmlformats-officedocument.wordprocessingml.document")
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s-%s.docx"`, prefix, run.ID))
+	_, _ = w.Write(docx)
+}
+
+func (srv *Server) handleReportPrintHTML(w http.ResponseWriter, r *http.Request) {
+	run, mode, err := srv.resolveRunForExport(r.URL.Query().Get("run_id"), r.URL.Query().Get("mode"))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusNotFound)
+		return
+	}
 	htmlStr := buildReportHTML(run, srv.store.GetProfile(), mode)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="supool-report-%s.html"`, run.ID))
 	_, _ = w.Write([]byte(htmlStr))
 }
 
-func (srv *Server) handleExportCSV(w http.ResponseWriter, r *http.Request) {
-	runID := r.URL.Query().Get("run_id")
-	if runID == "" {
-		http.Error(w, "缺少 run_id", http.StatusBadRequest)
+func (srv *Server) handleDetailWord(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "方法不支持", http.StatusMethodNotAllowed)
 		return
 	}
-	run, err := srv.store.GetRun(runID)
+	var req struct {
+		Filename string              `json:"filename"`
+		Title    string              `json:"title"`
+		SubText  string              `json:"sub_text"`
+		Sections []WordCustomSection `json:"sections"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 16<<20)).Decode(&req); err != nil {
+		http.Error(w, "请求格式错误", http.StatusBadRequest)
+		return
+	}
+	docx, err := buildCustomDOCX(req.Title, req.SubText, srv.store.GetProfile(), req.Sections)
 	if err != nil {
-		http.Error(w, "未找到批次", http.StatusNotFound)
+		http.Error(w, "生成 Word 失败: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
-	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
-	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="supool-%s.csv"`, run.ID))
-	_, _ = w.Write([]byte("\ufeff"))
-	writer := csv.NewWriter(w)
-	_ = writer.Write([]string{"主机", "IP", "编号", "分类", "控制域", "检查项", "风险等级", "级别", "状态", "详情", "整改建议"})
-	for _, hr := range run.Results {
-		for _, c := range hr.Checks {
-			_ = writer.Write([]string{hr.Name, hr.IP, c.ID, c.Cat, c.Domain, c.Title, c.RiskLevel, c.Level, complianceStatusText(c), c.Detail, c.Advice})
+	fname := sanitizeFilename(req.Filename, fmt.Sprintf("supool-detail-%s.docx", time.Now().Format("20060102150405")))
+	if !strings.HasSuffix(strings.ToLower(fname), ".docx") {
+		fname += ".docx"
+	}
+	w.Header().Set("Content-Type", "application/vnd.openxmlformats-officedocument.wordprocessingml.document")
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, fname))
+	_, _ = w.Write(docx)
+}
+
+func (srv *Server) findAIReview(id string) (AIComplianceReview, error) {
+	list, err := srv.store.ListAIReviews(500)
+	if err != nil || len(list) == 0 {
+		return AIComplianceReview{}, errors.New("暂无可导出的 AI 评估记录")
+	}
+	if id == "" {
+		return list[0], nil
+	}
+	for _, rec := range list {
+		if rec.ID == id {
+			return rec, nil
 		}
 	}
-	writer.Flush()
+	return AIComplianceReview{}, errors.New("未找到指定的 AI 评估记录")
+}
+
+func (srv *Server) handleAIWord(w http.ResponseWriter, r *http.Request) {
+	rec, err := srv.findAIReview(r.URL.Query().Get("id"))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusNotFound)
+		return
+	}
+	docx, err := buildAIReviewDOCX(rec, srv.store.GetProfile())
+	if err != nil {
+		http.Error(w, "生成 AI Word 报告失败: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "application/vnd.openxmlformats-officedocument.wordprocessingml.document")
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="supool-ai-%s.docx"`, sanitizeFilename(rec.ID, "review")))
+	_, _ = w.Write(docx)
+}
+
+func (srv *Server) handleExportAllJSON(w http.ResponseWriter, r *http.Request) {
+	data, err := buildAllDataJSON(srv.store)
+	if err != nil {
+		http.Error(w, "导出 JSON 失败: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+	fname := fmt.Sprintf("supool-all-data-%s.json", time.Now().Format("20060102-150405"))
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, fname))
+	_, _ = w.Write(data)
 }
 
 func (srv *Server) handleTickets(w http.ResponseWriter, r *http.Request) {
@@ -3740,7 +3865,7 @@ func (srv *Server) handleHardenApply(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{
 			"ok":        false,
 			"need_sudo": true,
-			"error":     "该主机当前登录用户不是 root，且未配置免密 sudo。请选择：① 使用 root 账号巡检；② 为该用户配置 NOPASSWD sudo（visudo 添加：`<user> ALL=(ALL) NOPASSWD: ALL`）；③ 手动登录主机执行建议命令。",
+			"error":     "当前登录用户权限不足，无法执行在线修改，请确认账号具备管理权限或在维护窗口手动执行建议命令。",
 		})
 		return
 	}
@@ -3827,7 +3952,7 @@ func (a *WailsApp) triggerFromTray(taskType string) {
 	label := "日常巡检"
 	if taskType == "compliance" {
 		trigger = "托盘合规"
-		label = "等保合规执行标准GB/T 22239-2019检测"
+		label = "等保合规检测"
 	}
 	cnt, err := a.srv.triggerInspection(nil, nil, taskType, trigger)
 	if err != nil {
@@ -3864,20 +3989,6 @@ func (a *WailsApp) requestQuit() {
 	}
 }
 
-func buildRunCSVBytes(run RunRecord) []byte {
-	var buf bytes.Buffer
-	buf.WriteString("\ufeff")
-	writer := csv.NewWriter(&buf)
-	_ = writer.Write([]string{"主机", "IP", "编号", "分类", "控制域", "检查项", "风险等级", "级别", "状态", "详情", "整改建议"})
-	for _, hr := range run.Results {
-		for _, c := range hr.Checks {
-			_ = writer.Write([]string{hr.Name, hr.IP, c.ID, c.Cat, c.Domain, c.Title, c.RiskLevel, c.Level, complianceStatusText(c), c.Detail, c.Advice})
-		}
-	}
-	writer.Flush()
-	return buf.Bytes()
-}
-
 func newAppMux(app *WailsApp) *http.ServeMux {
 	srv := app.srv
 	mux := http.NewServeMux()
@@ -3889,8 +4000,11 @@ func newAppMux(app *WailsApp) *http.ServeMux {
 	mux.HandleFunc("/api/run/detail", srv.handleRunDetail)
 	mux.HandleFunc("/api/run/delete", srv.handleRunDelete)
 	mux.HandleFunc("/api/baseline", srv.handleBaseline)
-	mux.HandleFunc("/api/report/export", srv.handleReportExport)
-	mux.HandleFunc("/api/report/csv", srv.handleExportCSV)
+	mux.HandleFunc("/api/report/word", srv.handleReportWord)
+	mux.HandleFunc("/api/report/print-html", srv.handleReportPrintHTML)
+	mux.HandleFunc("/api/export/detail-word", srv.handleDetailWord)
+	mux.HandleFunc("/api/export/ai-word", srv.handleAIWord)
+	mux.HandleFunc("/api/data/export-json", srv.handleExportAllJSON)
 	mux.HandleFunc("/api/trend", srv.handleTrend)
 	mux.HandleFunc("/api/tickets", srv.handleTickets)
 	mux.HandleFunc("/api/schedules", srv.handleSchedules)
@@ -3903,7 +4017,26 @@ func newAppMux(app *WailsApp) *http.ServeMux {
 	mux.HandleFunc("/api/ai/compliance", srv.handleAICompliance)
 	mux.HandleFunc("/api/ai/reviews", srv.handleAIReviews)
 
-	// 原生对话框：选择本机 SSH 私钥文件
+	openSSHKeyDialog := func() (string, error) {
+		defDir := ""
+		if home, err := os.UserHomeDir(); err == nil {
+			sshDir := filepath.Join(home, ".ssh")
+			if st, err := os.Stat(sshDir); err == nil && st.IsDir() {
+				defDir = sshDir
+			}
+		}
+		return wailsrt.OpenFileDialog(app.ctx, wailsrt.OpenDialogOptions{
+			Title:            "选择 SSH 私钥文件",
+			DefaultDirectory: defDir,
+			ShowHiddenFiles:  true,
+			Filters: []wailsrt.FileFilter{
+				{DisplayName: "私钥文件 (*.pem;*.key;id_*)", Pattern: "*.pem;*.key;id_*;*"},
+				{DisplayName: "所有文件 (*.*)", Pattern: "*.*"},
+			},
+		})
+	}
+
+	// 原生对话框：选择本机 SSH 私钥文件路径
 	mux.HandleFunc("/api/dialog/open-key", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
 			writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "方法不支持"})
@@ -3913,22 +4046,7 @@ func newAppMux(app *WailsApp) *http.ServeMux {
 			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "桌面窗口尚未初始化"})
 			return
 		}
-		defDir := ""
-		if home, err := os.UserHomeDir(); err == nil {
-			sshDir := filepath.Join(home, ".ssh")
-			if st, err := os.Stat(sshDir); err == nil && st.IsDir() {
-				defDir = sshDir
-			}
-		}
-		selected, err := wailsrt.OpenFileDialog(app.ctx, wailsrt.OpenDialogOptions{
-			Title:            "选择 SSH 私钥文件",
-			DefaultDirectory: defDir,
-			ShowHiddenFiles:  true,
-			Filters: []wailsrt.FileFilter{
-				{DisplayName: "私钥文件 (*.pem;*.key;id_*)", Pattern: "*.pem;*.key;id_*;*"},
-				{DisplayName: "所有文件 (*.*)", Pattern: "*.*"},
-			},
-		})
+		selected, err := openSSHKeyDialog()
 		if err != nil {
 			writeJSON(w, http.StatusOK, map[string]any{"ok": false, "error": err.Error()})
 			return
@@ -3936,8 +4054,50 @@ func newAppMux(app *WailsApp) *http.ServeMux {
 		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "path": selected, "canceled": selected == ""})
 	})
 
-	// 原生对话框：保存 HTML 巡检/合规报告
-	mux.HandleFunc("/api/dialog/save-report", func(w http.ResponseWriter, r *http.Request) {
+	// 原生对话框：选择本机 SSH 私钥文件并直接读取内容回填（解决 WebView2 下 <input type=file> 不可用问题）
+	mux.HandleFunc("/api/dialog/open-key-content", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "方法不支持"})
+			return
+		}
+		if app.ctx == nil {
+			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "桌面窗口尚未初始化"})
+			return
+		}
+		selected, err := openSSHKeyDialog()
+		if err != nil {
+			writeJSON(w, http.StatusOK, map[string]any{"ok": false, "error": err.Error()})
+			return
+		}
+		if selected == "" {
+			writeJSON(w, http.StatusOK, map[string]any{"ok": true, "canceled": true})
+			return
+		}
+		st, err := os.Stat(selected)
+		if err != nil {
+			writeJSON(w, http.StatusOK, map[string]any{"ok": false, "error": "读取私钥文件失败: " + err.Error()})
+			return
+		}
+		if st.Size() > 256*1024 {
+			writeJSON(w, http.StatusOK, map[string]any{"ok": false, "error": "所选文件超过 256KB，请确认是否为有效的 SSH 私钥文件"})
+			return
+		}
+		raw, err := os.ReadFile(selected)
+		if err != nil {
+			writeJSON(w, http.StatusOK, map[string]any{"ok": false, "error": "读取私钥文件失败: " + err.Error()})
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{
+			"ok":       true,
+			"canceled": false,
+			"path":     selected,
+			"filename": filepath.Base(selected),
+			"content":  string(raw),
+		})
+	})
+
+	// 原生对话框：导出巡检 / 等保合规 Word (.docx) 报告
+	mux.HandleFunc("/api/dialog/save-word", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
 			writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "方法不支持"})
 			return
@@ -3948,46 +4108,21 @@ func newAppMux(app *WailsApp) *http.ServeMux {
 		}
 		_ = json.NewDecoder(io.LimitReader(r.Body, 1<<16)).Decode(&req)
 
-		var run RunRecord
-		if req.RunID != "" {
-			rec, err := srv.store.GetRun(req.RunID)
-			if err != nil {
-				writeJSON(w, http.StatusOK, map[string]any{"ok": false, "error": "未找到该巡检批次"})
-				return
-			}
-			run = rec
-		} else {
-			runs, _ := srv.store.ListRuns(20)
-			found := false
-			for _, rec := range runs {
-				if req.Mode == "" || rec.TaskType == req.Mode {
-					run = rec
-					found = true
-					break
-				}
-			}
-			if !found {
-				writeJSON(w, http.StatusOK, map[string]any{"ok": false, "error": "暂无可导出的巡检数据"})
-				return
-			}
-		}
-		mode := req.Mode
-		if mode == "" {
-			mode = run.TaskType
-		}
-		if mode == "" {
-			mode = "daily"
+		run, mode, err := srv.resolveRunForExport(req.RunID, req.Mode)
+		if err != nil {
+			writeJSON(w, http.StatusOK, map[string]any{"ok": false, "error": err.Error()})
+			return
 		}
 		prefix := "supool-daily"
 		if mode == "compliance" {
 			prefix = "supool-compliance"
 		}
-		defName := fmt.Sprintf("%s-%s.html", prefix, run.ID)
+		defName := fmt.Sprintf("%s-%s.docx", prefix, run.ID)
 		savePath, err := wailsrt.SaveFileDialog(app.ctx, wailsrt.SaveDialogOptions{
-			Title:           "导出离线 HTML 报告",
+			Title:           "导出 Word 报告",
 			DefaultFilename: defName,
 			Filters: []wailsrt.FileFilter{
-				{DisplayName: "HTML 报告 (*.html)", Pattern: "*.html"},
+				{DisplayName: "Word 文档 (*.docx)", Pattern: "*.docx"},
 			},
 		})
 		if err != nil {
@@ -3998,53 +4133,46 @@ func newAppMux(app *WailsApp) *http.ServeMux {
 			writeJSON(w, http.StatusOK, map[string]any{"ok": true, "canceled": true})
 			return
 		}
-		htmlStr := buildReportHTML(run, srv.store.GetProfile(), mode)
-		if err := os.WriteFile(savePath, []byte(htmlStr), 0644); err != nil {
+		if !strings.HasSuffix(strings.ToLower(savePath), ".docx") {
+			savePath += ".docx"
+		}
+		docxBytes, err := buildReportDOCX(run, srv.store.GetProfile(), mode)
+		if err != nil {
+			writeJSON(w, http.StatusOK, map[string]any{"ok": false, "error": "生成 Word 报告失败: " + err.Error()})
+			return
+		}
+		if err := os.WriteFile(savePath, docxBytes, 0644); err != nil {
 			writeJSON(w, http.StatusOK, map[string]any{"ok": false, "error": "写入文件失败: " + err.Error()})
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "path": savePath})
 	})
 
-	// 原生对话框：保存任意弹出详情页为独立 HTML 文件
-	mux.HandleFunc("/api/dialog/save-html", func(w http.ResponseWriter, r *http.Request) {
+	// 原生对话框：导出任意详情弹窗为 Word (.docx)
+	mux.HandleFunc("/api/dialog/save-detail-word", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
 			writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "方法不支持"})
 			return
 		}
 		var req struct {
-			Filename string `json:"filename"`
-			Title    string `json:"title"`
-			HTML     string `json:"html"`
+			Filename string              `json:"filename"`
+			Title    string              `json:"title"`
+			SubText  string              `json:"sub_text"`
+			Sections []WordCustomSection `json:"sections"`
 		}
 		if err := json.NewDecoder(io.LimitReader(r.Body, 16<<20)).Decode(&req); err != nil {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "请求格式错误"})
 			return
 		}
-		if strings.TrimSpace(req.HTML) == "" {
-			writeJSON(w, http.StatusOK, map[string]any{"ok": false, "error": "导出内容为空"})
-			return
-		}
-		defName := strings.TrimSpace(req.Filename)
-		// 清理 Windows 文件名非法字符
-		for _, bad := range []string{"<", ">", ":", `"`, "/", "\\", "|", "?", "*"} {
-			defName = strings.ReplaceAll(defName, bad, "_")
-		}
-		if defName == "" {
-			defName = fmt.Sprintf("supool-detail-%s.html", time.Now().Format("20060102-150405"))
-		}
-		if !strings.HasSuffix(strings.ToLower(defName), ".html") {
-			defName += ".html"
-		}
-		dlgTitle := strings.TrimSpace(req.Title)
-		if dlgTitle == "" {
-			dlgTitle = "导出详情页面为 HTML"
+		defName := sanitizeFilename(req.Filename, fmt.Sprintf("supool-detail-%s.docx", time.Now().Format("20060102-150405")))
+		if !strings.HasSuffix(strings.ToLower(defName), ".docx") {
+			defName += ".docx"
 		}
 		savePath, err := wailsrt.SaveFileDialog(app.ctx, wailsrt.SaveDialogOptions{
-			Title:           dlgTitle,
+			Title:           "导出详情为 Word 文档",
 			DefaultFilename: defName,
 			Filters: []wailsrt.FileFilter{
-				{DisplayName: "HTML 文件 (*.html)", Pattern: "*.html"},
+				{DisplayName: "Word 文档 (*.docx)", Pattern: "*.docx"},
 			},
 		})
 		if err != nil {
@@ -4055,33 +4183,42 @@ func newAppMux(app *WailsApp) *http.ServeMux {
 			writeJSON(w, http.StatusOK, map[string]any{"ok": true, "canceled": true})
 			return
 		}
-		if err := os.WriteFile(savePath, []byte(req.HTML), 0644); err != nil {
+		if !strings.HasSuffix(strings.ToLower(savePath), ".docx") {
+			savePath += ".docx"
+		}
+		docxBytes, err := buildCustomDOCX(req.Title, req.SubText, srv.store.GetProfile(), req.Sections)
+		if err != nil {
+			writeJSON(w, http.StatusOK, map[string]any{"ok": false, "error": "生成 Word 失败: " + err.Error()})
+			return
+		}
+		if err := os.WriteFile(savePath, docxBytes, 0644); err != nil {
 			writeJSON(w, http.StatusOK, map[string]any{"ok": false, "error": "写入文件失败: " + err.Error()})
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "path": savePath})
 	})
 
-	// 原生对话框：保存 CSV 巡检明细
-	mux.HandleFunc("/api/dialog/save-csv", func(w http.ResponseWriter, r *http.Request) {
+	// 原生对话框：导出 AI 合规评估与修改意见为 Word (.docx)
+	mux.HandleFunc("/api/dialog/save-ai-word", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
 			writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "方法不支持"})
 			return
 		}
 		var req struct {
-			RunID string `json:"run_id"`
+			ID string `json:"id"`
 		}
 		_ = json.NewDecoder(io.LimitReader(r.Body, 1<<16)).Decode(&req)
-		run, err := srv.store.GetRun(req.RunID)
+		rec, err := srv.findAIReview(req.ID)
 		if err != nil {
-			writeJSON(w, http.StatusOK, map[string]any{"ok": false, "error": "未找到该批次"})
+			writeJSON(w, http.StatusOK, map[string]any{"ok": false, "error": err.Error()})
 			return
 		}
+		defName := fmt.Sprintf("supool-ai-compliance-%s.docx", time.Now().Format("20060102-150405"))
 		savePath, err := wailsrt.SaveFileDialog(app.ctx, wailsrt.SaveDialogOptions{
-			Title:           "导出 CSV 明细",
-			DefaultFilename: fmt.Sprintf("supool-%s.csv", run.ID),
+			Title:           "导出 AI 合规评估 Word 报告",
+			DefaultFilename: defName,
 			Filters: []wailsrt.FileFilter{
-				{DisplayName: "CSV 文件 (*.csv)", Pattern: "*.csv"},
+				{DisplayName: "Word 文档 (*.docx)", Pattern: "*.docx"},
 			},
 		})
 		if err != nil {
@@ -4092,8 +4229,53 @@ func newAppMux(app *WailsApp) *http.ServeMux {
 			writeJSON(w, http.StatusOK, map[string]any{"ok": true, "canceled": true})
 			return
 		}
-		if err := os.WriteFile(savePath, buildRunCSVBytes(run), 0644); err != nil {
-			writeJSON(w, http.StatusOK, map[string]any{"ok": false, "error": "写入 CSV 失败: " + err.Error()})
+		if !strings.HasSuffix(strings.ToLower(savePath), ".docx") {
+			savePath += ".docx"
+		}
+		docxBytes, err := buildAIReviewDOCX(rec, srv.store.GetProfile())
+		if err != nil {
+			writeJSON(w, http.StatusOK, map[string]any{"ok": false, "error": "生成 Word 报告失败: " + err.Error()})
+			return
+		}
+		if err := os.WriteFile(savePath, docxBytes, 0644); err != nil {
+			writeJSON(w, http.StatusOK, map[string]any{"ok": false, "error": "写入文件失败: " + err.Error()})
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "path": savePath})
+	})
+
+	// 原生对话框：导出所有巡检数据与等保数据为 JSON 文件
+	mux.HandleFunc("/api/dialog/export-json", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "方法不支持"})
+			return
+		}
+		data, err := buildAllDataJSON(srv.store)
+		if err != nil {
+			writeJSON(w, http.StatusOK, map[string]any{"ok": false, "error": "汇总数据失败: " + err.Error()})
+			return
+		}
+		defName := fmt.Sprintf("supool-all-data-%s.json", time.Now().Format("20060102-150405"))
+		savePath, err := wailsrt.SaveFileDialog(app.ctx, wailsrt.SaveDialogOptions{
+			Title:           "保存所有巡检与等保数据为 JSON",
+			DefaultFilename: defName,
+			Filters: []wailsrt.FileFilter{
+				{DisplayName: "JSON 文件 (*.json)", Pattern: "*.json"},
+			},
+		})
+		if err != nil {
+			writeJSON(w, http.StatusOK, map[string]any{"ok": false, "error": err.Error()})
+			return
+		}
+		if savePath == "" {
+			writeJSON(w, http.StatusOK, map[string]any{"ok": true, "canceled": true})
+			return
+		}
+		if !strings.HasSuffix(strings.ToLower(savePath), ".json") {
+			savePath += ".json"
+		}
+		if err := os.WriteFile(savePath, data, 0644); err != nil {
+			writeJSON(w, http.StatusOK, map[string]any{"ok": false, "error": "写入 JSON 失败: " + err.Error()})
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "path": savePath})
@@ -4239,7 +4421,7 @@ func main() {
 		if strings.HasPrefix(rec.Trigger, "定时:") || strings.HasPrefix(rec.Trigger, "定时立即:") || strings.HasPrefix(rec.Trigger, "托盘") {
 			kind := "日常巡检"
 			if rec.TaskType == "compliance" {
-				kind = "等保合规执行标准GB/T 22239-2019检测"
+				kind = "等保合规检测"
 			}
 			app.showTrayNotification(
 				fmt.Sprintf("数普智能巡检服务 %s完成（%s）", kind, rec.Trigger),

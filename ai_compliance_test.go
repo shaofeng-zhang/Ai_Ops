@@ -1,12 +1,15 @@
 package main
 
 import (
+	"archive/zip"
 	"bytes"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"testing"
@@ -89,8 +92,8 @@ func TestAIConfigEncryptionAndComplianceReview(t *testing.T) {
 	if offlineReview.Items[0].CheckID != "1.11" || offlineReview.Items[0].Priority != "P0 紧急" {
 		t.Fatalf("expected CRIT 1.11 sorted first with P0 priority, got %+v", offlineReview.Items[0])
 	}
-	if !strings.Contains(offlineReview.Model, "GB/T 22239-2019") {
-		t.Fatalf("expected offline model name to reference GB/T 22239-2019, got %q", offlineReview.Model)
+	if !strings.Contains(offlineReview.Model, "离线等保合规专家引擎") {
+		t.Fatalf("expected offline model name to contain 离线等保合规专家引擎, got %q", offlineReview.Model)
 	}
 	if !strings.Contains(offlineReview.Summary, "待人工确认 1") {
 		t.Fatalf("expected offline summary to mention 待人工确认 count, got %q", offlineReview.Summary)
@@ -361,16 +364,240 @@ func TestHardenFixesGB22239AndReportHTML(t *testing.T) {
 		},
 	}
 	html := buildReportHTML(run, ReportProfile{Title: "测试合规报告", Org: "测试单位", Inspector: "运维"}, "compliance")
-	if !strings.Contains(html, "GB/T 22239-2019") {
-		t.Fatalf("compliance HTML report should contain GB/T 22239-2019")
+	if !strings.Contains(html, "等保合规") {
+		t.Fatalf("compliance HTML report should contain 等保合规")
 	}
-	if strings.Contains(html, "等保三级") {
-		t.Fatalf("compliance HTML report must not contain legacy 等保三级 wording")
+	if strings.Contains(html, "等保合规执行标准") || strings.Contains(html, "等保三级") {
+		t.Fatalf("compliance HTML report must not contain legacy 等保合规执行标准 or 等保三级 wording")
 	}
 	for _, d := range complianceDomains {
 		if !strings.Contains(html, d.Name) {
 			t.Errorf("compliance HTML report missing domain %q", d.Name)
 		}
+	}
+}
+
+func TestNewBatchIDFormat(t *testing.T) {
+	re := regexp.MustCompile(`^\d{14}_[A-Z]{4}$`)
+	seen := map[string]bool{}
+	for i := 0; i < 64; i++ {
+		id := newBatchID()
+		if !re.MatchString(id) {
+			t.Fatalf("batch id %q does not match YYYYMMDDHHMMSS_AAAA", id)
+		}
+		seen[id] = true
+	}
+	if len(seen) < 50 {
+		t.Fatalf("expected high uniqueness for random 4-letter suffix, got %d unique out of 64", len(seen))
+	}
+}
+
+func readDOCXDocumentXML(t *testing.T, raw []byte) string {
+	t.Helper()
+	zr, err := zip.NewReader(bytes.NewReader(raw), int64(len(raw)))
+	if err != nil {
+		t.Fatalf("invalid docx zip: %v", err)
+	}
+	required := map[string]bool{
+		"[Content_Types].xml": false,
+		"_rels/.rels":         false,
+		"word/document.xml":   false,
+		"word/styles.xml":     false,
+	}
+	var docXML string
+	for _, f := range zr.File {
+		if _, ok := required[f.Name]; ok {
+			required[f.Name] = true
+		}
+		if f.Name == "word/document.xml" {
+			rc, err := f.Open()
+			if err != nil {
+				t.Fatalf("open word/document.xml failed: %v", err)
+			}
+			b, err := io.ReadAll(rc)
+			_ = rc.Close()
+			if err != nil {
+				t.Fatalf("read word/document.xml failed: %v", err)
+			}
+			docXML = string(b)
+		}
+	}
+	for name, ok := range required {
+		if !ok {
+			t.Errorf("docx missing required entry %s", name)
+		}
+	}
+	return docXML
+}
+
+func TestWordAndAllDataJSONExports(t *testing.T) {
+	tmpDir := t.TempDir()
+	store, err := NewSQLStore(filepath.Join(tmpDir, "export_test.db"))
+	if err != nil {
+		t.Fatalf("NewSQLStore failed: %v", err)
+	}
+	defer store.db.Close()
+
+	dailyRun := RunRecord{
+		ID:       newBatchID(),
+		Time:     "2026-12-31 09:00:00",
+		TaskType: "daily",
+		Trigger:  "手动触发",
+		Total:    1,
+		Online:   1,
+		AvgScore: 95,
+		OkTotal:  2,
+		Results: []HostResult{
+			{
+				Key:       "10.0.0.10:22",
+				Group:     "生产组",
+				Name:      "app-01",
+				IP:        "10.0.0.10",
+				Port:      22,
+				Reachable: true,
+				Score:     95,
+				Sys:       SysInfo{OS: "Ubuntu 24.04", Kernel: "6.8.0"},
+				Checks: []CheckItem{
+					{ID: "D01", Cat: "系统", Title: "CPU 使用率", Level: "OK", Detail: "12%"},
+					{ID: "D07", Cat: "存储", Title: "磁盘使用率", Level: "WARN", Detail: "/data 85%", Advice: "清理旧日志"},
+				},
+			},
+		},
+	}
+	compRun := RunRecord{
+		ID:        newBatchID(),
+		Time:      "2026-12-31 09:10:00",
+		TaskType:  "compliance",
+		Trigger:   "手动触发",
+		Total:     1,
+		Online:    1,
+		AvgScore:  80,
+		OkTotal:   1,
+		CritTotal: 1,
+		Results: []HostResult{
+			{
+				Key:       "10.0.0.10:22",
+				Group:     "生产组",
+				Name:      "app-01",
+				IP:        "10.0.0.10",
+				Port:      22,
+				Reachable: true,
+				Score:     80,
+				Checks: []CheckItem{
+					{ID: "1.11", Domain: "身份鉴别", Title: "root远程登录限制", Level: "CRIT", RiskLevel: "高", RawStatus: "不合规", Detail: "PermitRootLogin=yes", Advice: "设置 PermitRootLogin no"},
+					{ID: "6.5", Domain: "系统与内核安全", Title: "ASLR随机化开启", Level: "OK", RiskLevel: "中", RawStatus: "合规", Detail: "randomize_va_space=2"},
+				},
+			},
+		},
+	}
+	if err := store.InsertRun(dailyRun, 50); err != nil {
+		t.Fatalf("InsertRun daily failed: %v", err)
+	}
+	if err := store.InsertRun(compRun, 50); err != nil {
+		t.Fatalf("InsertRun compliance failed: %v", err)
+	}
+	if err := store.SaveTicket(FixTicket{
+		ID:       "tk_1",
+		HostKey:  "10.0.0.10:22",
+		HostName: "app-01",
+		CheckID:  "1.11",
+		Title:    "root远程登录限制",
+		Level:    "CRIT",
+		Status:   "open",
+		Reviewer: "运维",
+	}); err != nil {
+		t.Fatalf("SaveTicket failed: %v", err)
+	}
+	aiRec := generateOfflineComplianceReview(compRun, "", "", "")
+	if err := store.SaveAIReview(aiRec); err != nil {
+		t.Fatalf("SaveAIReview failed: %v", err)
+	}
+
+	prof := ReportProfile{Title: "数普巡检", Org: "信息中心", Inspector: "张工"}
+
+	// 1. 日常巡检 Word 导出
+	dailyDocx, err := buildReportDOCX(dailyRun, prof, "daily")
+	if err != nil {
+		t.Fatalf("buildReportDOCX daily failed: %v", err)
+	}
+	dailyXML := readDOCXDocumentXML(t, dailyDocx)
+	if !strings.Contains(dailyXML, "app-01") || !strings.Contains(dailyXML, "磁盘使用率") {
+		t.Fatalf("daily docx XML missing expected content")
+	}
+
+	// 2. 等保合规 Word 导出
+	compDocx, err := buildReportDOCX(compRun, prof, "compliance")
+	if err != nil {
+		t.Fatalf("buildReportDOCX compliance failed: %v", err)
+	}
+	compXML := readDOCXDocumentXML(t, compDocx)
+	if !strings.Contains(compXML, "等保合规") || !strings.Contains(compXML, "root远程登录限制") {
+		t.Fatalf("compliance docx XML missing expected content")
+	}
+	if strings.Contains(compXML, "等保合规执行标准") {
+		t.Fatalf("compliance docx XML must not contain 等保合规执行标准")
+	}
+
+	// 3. 自定义详情弹窗 Word 导出
+	customDocx, err := buildCustomDOCX("单机明细", "批次 "+dailyRun.ID, prof, []WordCustomSection{
+		{Heading: "基本信息", KV: [][2]string{{"主机", "app-01"}, {"IP", "10.0.0.10"}}},
+		{Heading: "检查表", Headers: []string{"编号", "结论"}, Rows: [][]string{{"D01", "正常"}}},
+	})
+	if err != nil {
+		t.Fatalf("buildCustomDOCX failed: %v", err)
+	}
+	customXML := readDOCXDocumentXML(t, customDocx)
+	if !strings.Contains(customXML, "单机明细") || !strings.Contains(customXML, "app-01") {
+		t.Fatalf("custom docx XML missing expected content")
+	}
+
+	// 4. AI 评估 Word 导出
+	aiDocx, err := buildAIReviewDOCX(aiRec, prof)
+	if err != nil {
+		t.Fatalf("buildAIReviewDOCX failed: %v", err)
+	}
+	aiXML := readDOCXDocumentXML(t, aiDocx)
+	if !strings.Contains(aiXML, "AI 等保合规评估") || !strings.Contains(aiXML, "root远程登录限制") {
+		t.Fatalf("ai docx XML missing expected content")
+	}
+
+	// 5. 全量巡检与等保数据 JSON 导出
+	allJSON, err := buildAllDataJSON(store)
+	if err != nil {
+		t.Fatalf("buildAllDataJSON failed: %v", err)
+	}
+	var payload AllDataExport
+	if err := json.Unmarshal(allJSON, &payload); err != nil {
+		t.Fatalf("unmarshal all data json failed: %v", err)
+	}
+	if payload.Summary.DailyRunsCount != 1 || payload.Summary.ComplianceRunsCount != 1 || payload.Summary.TicketsCount != 1 || payload.Summary.AIReviewsCount != 1 {
+		t.Fatalf("unexpected all-data json summary counts: %+v", payload.Summary)
+	}
+	if len(payload.DailyRuns) != 1 || len(payload.ComplianceRuns) != 1 || len(payload.Tickets) != 1 || len(payload.AIReviews) != 1 {
+		t.Fatalf("unexpected all-data json slices: daily=%d comp=%d tickets=%d ai=%d",
+			len(payload.DailyRuns), len(payload.ComplianceRuns), len(payload.Tickets), len(payload.AIReviews))
+	}
+
+	// 6. HTTP 接口冒烟测试
+	srv := &Server{store: store, defWorkers: 4, defTimeout: 10}
+
+	rrWord := httptest.NewRecorder()
+	srv.handleReportWord(rrWord, httptest.NewRequest(http.MethodGet, "/api/report/word?mode=compliance&run_id="+compRun.ID, nil))
+	if rrWord.Code != http.StatusOK || !strings.Contains(rrWord.Header().Get("Content-Type"), "wordprocessingml.document") {
+		t.Fatalf("handleReportWord failed: status=%d ct=%q", rrWord.Code, rrWord.Header().Get("Content-Type"))
+	}
+	_ = readDOCXDocumentXML(t, rrWord.Body.Bytes())
+
+	rrPrint := httptest.NewRecorder()
+	srv.handleReportPrintHTML(rrPrint, httptest.NewRequest(http.MethodGet, "/api/report/print-html?mode=daily&run_id="+dailyRun.ID, nil))
+	if rrPrint.Code != http.StatusOK || !strings.Contains(rrPrint.Body.String(), "app-01") {
+		t.Fatalf("handleReportPrintHTML failed: status=%d", rrPrint.Code)
+	}
+
+	rrJSON := httptest.NewRecorder()
+	srv.handleExportAllJSON(rrJSON, httptest.NewRequest(http.MethodGet, "/api/data/export-json", nil))
+	if rrJSON.Code != http.StatusOK || !strings.Contains(rrJSON.Header().Get("Content-Type"), "application/json") {
+		t.Fatalf("handleExportAllJSON failed: status=%d ct=%q", rrJSON.Code, rrJSON.Header().Get("Content-Type"))
 	}
 }
 

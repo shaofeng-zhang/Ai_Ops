@@ -626,7 +626,7 @@ func buildOfflineAdviceItem(hostLabel, hostKey string, c CheckItem) AIAdviceItem
 	if !ok {
 		statusTxt := complianceStatusText(c)
 		kb = complianceKnowledge{
-			RiskAnalysis: fmt.Sprintf("检查项 %s（%s）当前为「%s」状态，偏离等保合规执行标准 GB/T 22239-2019「%s」控制域基线要求。", c.ID, c.Title, statusTxt, c.Domain),
+			RiskAnalysis: fmt.Sprintf("检查项 %s（%s）当前为「%s」状态，偏离等保合规「%s」控制域基线要求。", c.ID, c.Title, statusTxt, c.Domain),
 			FixSteps:     "1. 结合当前核查详情确认偏离原因；2. 在测试环境验证配置变更影响；3. 按整改建议在维护窗口执行加固并复测。",
 			FixCommand:   c.Advice,
 			RollbackHint: "变更前备份原始配置文件，并在维护窗口内逐台验证。",
@@ -659,8 +659,8 @@ func buildOfflineAdviceItem(hostLabel, hostKey string, c CheckItem) AIAdviceItem
 
 func buildComplianceReviewMarkdown(rec AIComplianceReview) string {
 	var b strings.Builder
-	b.WriteString("# AI 合规评估与修改意见报告（等保合规执行标准 GB/T 22239-2019）\n\n")
-	b.WriteString(fmt.Sprintf("- **执行标准**：等保合规执行标准 GB/T 22239-2019\n"))
+	b.WriteString("# AI 等保合规评估与修改意见报告\n\n")
+	b.WriteString(fmt.Sprintf("- **评估标准**：等保合规\n"))
 	b.WriteString(fmt.Sprintf("- **评估时间**：%s\n", rec.CreatedAt))
 	b.WriteString(fmt.Sprintf("- **评估引擎**：%s（%s）\n", rec.Model, rec.Mode))
 	b.WriteString(fmt.Sprintf("- **评估范围**：%s\n", rec.Scope))
@@ -773,14 +773,14 @@ func generateOfflineComplianceReview(run RunRecord, hostFilter, domainFilter, ch
 
 	var summary string
 	if critCnt == 0 && warnCnt == 0 {
-		summary = fmt.Sprintf("本次共评估 %d 台主机、%d 项自动化合规指标，均符合等保合规执行标准 GB/T 22239-2019 基线要求%s。建议持续保持周期性基线巡检与变更复核。", hostCount, okCnt, extraStats)
+		summary = fmt.Sprintf("本次共评估 %d 台主机、%d 项自动化合规指标，均符合等保合规基线要求%s。建议持续保持周期性基线巡检与变更复核。", hostCount, okCnt, extraStats)
 	} else {
 		var topDomains []string
 		for d, cnt := range domainBad {
 			topDomains = append(topDomains, fmt.Sprintf("%s(%d项)", d, cnt))
 		}
 		sort.Strings(topDomains)
-		summary = fmt.Sprintf("本次依据等保合规执行标准 GB/T 22239-2019 共评估 %d 台主机，发现高风险不合规（CRIT）%d 项、部分合规/中低风险不合规（WARN）%d 项、合规通过 %d 项%s；主要薄弱控制域集中在：%s。建议严格按照 P0→P1→P2 优先级在维护窗口内先备份配置、再通过「安全加固」模块逐步整改并复测。",
+		summary = fmt.Sprintf("本次依据等保合规要求共评估 %d 台主机，发现高风险不合规（CRIT）%d 项、部分合规/中低风险不合规（WARN）%d 项、合规通过 %d 项%s；主要薄弱控制域集中在：%s。建议严格按照 P0→P1→P2 优先级在维护窗口内先备份配置、再通过「安全加固」模块逐步整改并复测。",
 			hostCount, critCnt, warnCnt, okCnt, extraStats, strings.Join(topDomains, "、"))
 	}
 
@@ -792,7 +792,7 @@ func generateOfflineComplianceReview(run RunRecord, hostFilter, domainFilter, ch
 		HostFilter:   hostFilter,
 		DomainFilter: domainFilter,
 		Mode:         "offline",
-		Model:        "离线等保合规专家引擎（GB/T 22239-2019）",
+		Model:        "离线等保合规专家引擎",
 		RiskLevel:    riskLevel,
 		Summary:      summary,
 		Items:        items,
@@ -803,7 +803,7 @@ func generateOfflineComplianceReview(run RunRecord, hostFilter, domainFilter, ch
 }
 
 func buildLLMCompliancePrompt(base AIComplianceReview, extraPrompt string) (string, string) {
-	systemPrompt := `你是资深 Linux 系统安全与等保合规执行标准（GB/T 22239-2019）专家。
+	systemPrompt := `你是资深 Linux 系统安全与等保合规专家。
 请根据提供的巡检不合规清单，给出简洁、专业、可落地的合规评估结论和逐项修改意见。
 输出要求：
 1. 先给出总体风险评估结论（包含最紧迫的 2~3 个风险点与整体整改顺序建议）；
@@ -814,7 +814,7 @@ func buildLLMCompliancePrompt(base AIComplianceReview, extraPrompt string) (stri
 	}
 
 	var user bytes.Buffer
-	user.WriteString(fmt.Sprintf("执行标准：等保合规执行标准 GB/T 22239-2019\n评估范围：%s\n初步统计：%s\n\n以下是本次检测发现的不合规项清单：\n", base.Scope, base.Summary))
+	user.WriteString(fmt.Sprintf("评估标准：等保合规\n评估范围：%s\n初步统计：%s\n\n以下是本次检测发现的不合规项清单：\n", base.Scope, base.Summary))
 	limit := len(base.Items)
 	if limit > 40 {
 		limit = 40
@@ -940,7 +940,7 @@ func (srv *Server) handleAICompliance(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if targetRun == nil {
-		writeJSON(w, http.StatusOK, map[string]any{"ok": false, "error": "尚无等保合规执行标准GB/T 22239-2019检测记录，请先执行一次「一键合规检测」"})
+		writeJSON(w, http.StatusOK, map[string]any{"ok": false, "error": "尚无等保合规检测记录，请先执行一次「一键合规检测」"})
 		return
 	}
 
@@ -965,7 +965,7 @@ func (srv *Server) handleAICompliance(w http.ResponseWriter, r *http.Request) {
 				writeJSON(w, http.StatusOK, map[string]any{"ok": false, "error": "调用大模型失败：" + err.Error()})
 				return
 			}
-			llmNote = "（外部大模型调用失败，已自动降级为离线等保合规专家引擎（GB/T 22239-2019）：" + err.Error() + "）"
+			llmNote = "（外部大模型调用失败，已自动降级为离线等保合规专家引擎：" + err.Error() + "）"
 			review.Summary += llmNote
 			review.Markdown = buildComplianceReviewMarkdown(review)
 		} else {

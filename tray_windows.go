@@ -244,7 +244,7 @@ func (t *winTray) runLoop() {
 		UCallbackMessage: wmTrayIcon,
 		HIcon:            t.hIcon,
 	}
-	copyUTF16(t.nid.SzTip[:], "数普智能巡检服务 · Linux巡检与GB/T 22239-2019等保合规（后台运行中）")
+	copyUTF16(t.nid.SzTip[:], "数普智能巡检服务 · Linux巡检与等保合规（后台运行中）")
 	_, _, _ = procShellNotifyIconW.Call(nimAdd, uintptr(unsafe.Pointer(&t.nid)))
 
 	// 若在消息循环就绪前已触发退出，立即清理
@@ -327,7 +327,7 @@ func (t *winTray) showContextMenu(hwnd uintptr) {
 	appendMenuItem(hMenu, menuHideWindow, "隐藏到托盘")
 	_, _, _ = procAppendMenuW.Call(hMenu, mfSeparator, 0, 0)
 	appendMenuItem(hMenu, menuRunDaily, "立即执行日常巡检")
-	appendMenuItem(hMenu, menuRunComp, "立即执行等保合规检测（GB/T 22239-2019）")
+	appendMenuItem(hMenu, menuRunComp, "立即执行等保合规检测")
 	_, _, _ = procAppendMenuW.Call(hMenu, mfSeparator, 0, 0)
 	asFlags := uintptr(mfString | mfUnchecked)
 	if getAutoStartStatus().Enabled {
