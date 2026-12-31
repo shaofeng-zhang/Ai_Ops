@@ -46,9 +46,9 @@ jobs:
           GOARCH: amd64
           CGO_ENABLED: "0"
         run: |
-          go build -trimpath -tags "desktop,production" -ldflags "-w -s -H windowsgui" -o "数普智能巡检服务-windows-amd64.exe" .
-          sha256sum "数普智能巡检服务-windows-amd64.exe" > SHA256SUMS.txt
-          ls -lh "数普智能巡检服务-windows-amd64.exe" SHA256SUMS.txt
+          go build -trimpath -tags "desktop,production" -ldflags "-w -s -H windowsgui" -o "Supool-AiOps-windows-amd64.exe" .
+          sha256sum "Supool-AiOps-windows-amd64.exe" > SHA256SUMS.txt
+          ls -lh "Supool-AiOps-windows-amd64.exe" SHA256SUMS.txt
           cat SHA256SUMS.txt
 
       - name: Upload assets to GitHub Release
@@ -56,4 +56,4 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ steps.meta.outputs.tag }}
         run: |
-          gh release upload "$TAG" "数普智能巡检服务-windows-amd64.exe" SHA256SUMS.txt --clobber
+          gh release upload "$TAG" "Supool-AiOps-windows-amd64.exe#数普智能巡检服务-windows-amd64.exe" SHA256SUMS.txt --clobber
