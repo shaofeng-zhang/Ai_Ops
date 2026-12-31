@@ -73,6 +73,9 @@
   .filter-btn.active{outline:2px solid var(--primary);outline-offset:1px}
   .host-card{border:1px solid var(--border);border-radius:6px;padding:12px 14px;background:#fbfdff;margin-bottom:10px}
   .host-card.on{border-left:4px solid #16a34a}
+  .rack-grid-2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+  .rack-grid-2 .host-card{margin-bottom:0}
+  @media (max-width:760px){.rack-grid-2{grid-template-columns:1fr}}
   .dim-row{display:flex;align-items:center;gap:8px;margin:8px 0;font-size:12.5px}
   .dim-name{width:76px;font-weight:600}
   .dim-bar{flex:1;height:6px;background:#e2e8f0;border-radius:99px;overflow:hidden}
@@ -290,12 +293,16 @@
               <div class="dim-row"><span class="dim-name">基础配置</span><div class="dim-bar"><div class="dim-fill" style="width:100%"></div></div><b>-</b></div>
             </div>
           </div>
-          <div class="row" style="justify-content:space-between;margin-top:14px;margin-bottom:8px">
-            <div class="card-title clickable" style="margin:0" onclick="showDailyModal('rack')" title="点击查看全部机架主机汇总">主机机架 <span style="font-size:12px;font-weight:400;color:var(--primary)">查看汇总 ›</span></div>
-            <span style="font-size:12px;color:var(--muted)">点击任意主机卡片查看单机详细巡检结果</span>
-          </div>
-          <div id="d-host-rack"></div>
         </div>
+      </div>
+
+      <div class="card">
+        <div class="row" style="justify-content:space-between;margin-bottom:10px">
+          <div class="card-title clickable" style="margin:0" onclick="showDailyModal('rack')" title="点击查看全部机架主机汇总">主机机架 <span style="font-size:12px;font-weight:400;color:var(--primary)">查看汇总 ›</span></div>
+          <span id="d-host-rack-hint" style="font-size:12px;color:var(--muted)">点击任意主机卡片查看单机详细巡检结果</span>
+        </div>
+        <div id="d-host-rack" class="rack-grid-2"></div>
+        <div id="d-host-rack-foot" style="display:none;margin-top:10px;text-align:right;font-size:12px;color:var(--muted)"></div>
       </div>
 
       <div id="daily-detail-card" class="card">
@@ -2343,7 +2350,9 @@ function renderDailyOverview() {
     document.getElementById('d-risk').textContent = '0';
     document.getElementById('d-risk-sub').textContent = '严重 0 · 警告 0';
     document.getElementById('d-risk-bars').innerHTML = '<div style="color:var(--muted)">暂无数据</div>';
-    document.getElementById('d-host-rack').innerHTML = '<div style="color:var(--muted)">暂无主机数据，请先执行一键日常巡检</div>';
+    document.getElementById('d-host-rack').innerHTML = '<div style="grid-column:1/-1;color:var(--muted)">暂无主机数据，请先执行一键日常巡检</div>';
+    const rackFoot0 = document.getElementById('d-host-rack-foot');
+    if (rackFoot0) { rackFoot0.style.display = 'none'; rackFoot0.innerHTML = ''; }
     document.getElementById('d-detail-tbody').innerHTML = '<tr><td colspan="7" style="color:var(--muted)">暂无日常巡检数据</td></tr>';
     document.getElementById('d-alerts-tbody').innerHTML = '<tr><td colspan="5" style="color:var(--muted)">本次巡检未发现告警</td></tr>';
     return;
@@ -2383,8 +2392,9 @@ function renderDailyOverview() {
     <div class="dim-row"><span class="dim-name">严重</span><div class="dim-bar"><div class="dim-fill" style="width:${totalChecks?Math.round((run.crit_total||0)*100/totalChecks):0}%;background:#dc2626"></div></div><b>${run.crit_total||0}</b></div>
   `;
 
-  // 主机机架（每台主机均可单独点击查看详情）
-  document.getElementById('d-host-rack').innerHTML = resList.map(r => {
+  // 主机机架（独立双排卡片，最多展示前 4 台主机；每台均可点击查看详情，其余可点「查看汇总」）
+  const rackShown = resList.slice(0, 4);
+  document.getElementById('d-host-rack').innerHTML = rackShown.map(r => {
     const grpTag = `<span class="badge" style="background:#eef5fc;color:#1b6ca8;font-size:11px">${esc(r.group || '默认分组')}</span>`;
     if (!r.reachable) {
       return `<div class="host-card clickable" onclick="showDailyHostDetail('${esc(r.key)}')">
@@ -2406,7 +2416,18 @@ function renderDailyOverview() {
       <div class="dim-row"><span class="dim-name">DSK</span><div class="dim-bar"><div class="dim-fill" style="width:${Math.min(100,r.metrics.disk_max_pct)}%"></div></div><span>${r.metrics.disk_max_pct}%</span></div>
       <div style="font-size:12px;color:var(--muted);margin-top:6px">系统：${esc(r.sys.os)} · 负载：${esc(r.metrics.load)}</div>
     </div>`;
-  }).join('') || '<div style="color:var(--muted)">暂无主机巡检记录</div>';
+  }).join('') || '<div style="grid-column:1/-1;color:var(--muted)">暂无主机巡检记录</div>';
+
+  const rackFoot = document.getElementById('d-host-rack-foot');
+  if (rackFoot) {
+    if (resList.length > 4) {
+      rackFoot.style.display = 'block';
+      rackFoot.innerHTML = `当前默认展示前 4 台主机（共 ${resList.length} 台） · <a href="javascript:void(0)" onclick="showDailyModal('rack')" style="color:var(--primary);text-decoration:none;font-weight:600">查看全部 ${resList.length} 台主机汇总 ›</a>`;
+    } else {
+      rackFoot.style.display = 'none';
+      rackFoot.innerHTML = '';
+    }
+  }
 
   renderDailyDetailTable();
 

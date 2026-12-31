@@ -1,2 +1,2 @@
-79af8c4455bdf7f92c59c8cafd5ef10a4c42e6f1c2e2517c47009c43ea5e2d28  Supool-AiOps-windows-amd64.zip
-1c5a93749ed206702d911ca1d7b311a6fa7423bd1629cf78049385577c54c388  数普智能巡检服务-windows-amd64.exe
+3bb0354c4144410ec640692875cf68fd24e7e3e0296c76e27ee9d5ba17bfe855  Supool-AiOps-windows-amd64.zip
+98ecc58f4522ce1cfff5fb81cda3b8cdd8187e33bdd6fef2793ff7aafc9c0c17  数普智能巡检服务-windows-amd64.exe
