@@ -203,10 +203,13 @@
     <div class="nav-group">等保合规</div>
     <button class="nav-btn" data-tab="comp-overview" onclick="switchTab('comp-overview')">合规概览</button>
     <button class="nav-btn" data-tab="comp-run" onclick="switchTab('comp-run')">一键合规检测</button>
-    <button class="nav-btn" data-tab="ai-compliance" onclick="switchTab('ai-compliance')">AI 合规评估与意见</button>
     <button class="nav-btn" data-tab="harden" onclick="switchTab('harden')">安全加固（在线整改）</button>
     <button class="nav-btn" data-tab="tickets" onclick="switchTab('tickets')">整改跟踪</button>
     <button class="nav-btn" data-tab="baseline" onclick="switchTab('baseline')">基线对比</button>
+
+    <div class="nav-group">智能分析</div>
+    <button class="nav-btn" data-tab="ai-compliance" onclick="switchTab('ai-compliance')">AI 智能分析与意见</button>
+    <button class="nav-btn" data-tab="offline-engine" onclick="switchTab('offline-engine')" title="数普离线智能运维专家引擎 (offline)" style="font-size:12.5px">数普离线专家引擎 (offline)</button>
 
     <div class="nav-group">作业与报告</div>
     <button class="nav-btn" data-tab="schedule" onclick="switchTab('schedule')">定时任务</button>
@@ -519,63 +522,80 @@
       </div>
     </section>
 
-    <!-- AI 一键合规评估及修改意见 -->
+    <!-- AI 智能分析与意见（支持选择分析项目 + 离线专家引擎自动兜底） -->
     <section id="tab-ai-compliance" class="tab">
       <div class="page-head">
         <div>
-          <h2>AI 一键合规评估及修改意见</h2>
-          <div class="page-sub">结合等保合规（9 大控制域）检测结果，一键生成风险优先级排序、合规差距分析、分步修改意见与参考加固命令（支持本地/在线大模型及内置离线专家引擎）</div>
+          <h2>AI 智能分析与修改意见</h2>
+          <div class="page-sub">自由选择分析项目（日常运维巡检 / 等保合规 / 综合分析，支持按分类与具体异常项勾选）；如未配置外部 AI 或外部调用失败，自动由「数普离线智能运维专家引擎 (offline)」兜底</div>
         </div>
         <div class="row">
-          <button id="btn-ai-comp-run" class="btn" style="background:#7c3aed" onclick="runAICompliance()">AI 一键合规评估及修改意见</button>
+          <button id="btn-ai-comp-run" class="btn" style="background:#7c3aed" onclick="runAICompliance()">开始 AI 智能分析与生成意见</button>
           <button class="btn btn-gray" onclick="copyAIMarkdown()">复制内容</button>
           <button class="btn btn-green" onclick="exportAIWord()">导出 Word 报告</button>
           <button class="btn btn-gray" onclick="printAIReview()">打印</button>
         </div>
       </div>
       <div class="card">
-        <div class="row" style="justify-content:space-between;align-items:flex-end">
-          <div class="grid-3" style="flex:1">
+        <div class="row" style="justify-content:space-between;align-items:flex-end;flex-wrap:wrap;gap:12px">
+          <div class="grid-3" style="flex:1;min-width:560px">
             <div>
-              <label>目标主机范围</label>
-              <select id="ai-comp-host"><option value="">全部受检主机</option></select>
+              <label>分析项目类型</label>
+              <select id="ai-analysis-type" onchange="onAIAnalysisTypeChange()">
+                <option value="compliance">等保合规项目（9 大控制域 · 81 项）</option>
+                <option value="daily">日常运维巡检项目（9 大类 · 28 项）</option>
+                <option value="all">综合分析（日常巡检 + 等保合规）</option>
+              </select>
             </div>
             <div>
-              <label>控制域范围</label>
-              <select id="ai-comp-domain">
-                <option value="">全部控制域</option>
-                <option value="身份鉴别">身份鉴别</option>
-                <option value="访问控制">访问控制</option>
-                <option value="安全审计">安全审计</option>
-                <option value="入侵防范">入侵防范</option>
-                <option value="恶意代码防范">恶意代码防范</option>
-                <option value="系统与内核安全">系统与内核安全</option>
-                <option value="补丁与软件管理">补丁与软件管理</option>
-                <option value="数据安全与备份恢复">数据安全与备份恢复</option>
-                <option value="特权账号与运维安全">特权账号与运维安全</option>
-              </select>
+              <label>目标主机范围</label>
+              <select id="ai-comp-host" onchange="renderAICheckChoices()"><option value="">全部受检主机</option></select>
             </div>
             <div>
               <label>分析引擎模式</label>
               <select id="ai-comp-mode">
-                <option value="auto">自动（已配置大模型优先，否则离线专家引擎）</option>
-                <option value="llm">强制使用已配置 AI 大模型</option>
-                <option value="offline">仅使用内置离线等保合规专家引擎</option>
+                <option value="auto">自动（外部 AI 优先，无外部 AI 时离线专家引擎兜底）</option>
+                <option value="llm">优先外部 AI 大模型（未配置或失败时自动离线兜底）</option>
+                <option value="offline">仅使用「数普离线智能运维专家引擎 (offline)」</option>
               </select>
             </div>
           </div>
-          <div style="margin-left:12px">
-            <button class="btn btn-gray" onclick="switchTab('system')">配置 AI 大模型</button>
+          <div class="row" style="gap:8px">
+            <button class="btn btn-gray" onclick="switchTab('offline-engine')">查看离线专家引擎</button>
+            <button class="btn btn-gray" onclick="switchTab('system')">配置外部 AI</button>
           </div>
         </div>
-        <div id="ai-comp-status" style="margin-top:10px;font-size:12.5px;color:var(--muted)"></div>
+
+        <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border)">
+          <div class="row" style="justify-content:space-between;margin-bottom:8px">
+            <b style="font-size:13px">选择分析项目分类（多选）</b>
+            <div class="row" style="gap:6px">
+              <button type="button" class="btn btn-gray btn-sm" onclick="toggleAICats(true)">全选分类</button>
+              <button type="button" class="btn btn-gray btn-sm" onclick="toggleAICats(false)">清空分类</button>
+            </div>
+          </div>
+          <div id="ai-cat-boxes" class="row" style="flex-wrap:wrap;gap:8px"></div>
+        </div>
+
+        <div style="margin-top:12px;padding-top:12px;border-top:1px dashed var(--border)">
+          <div class="row" style="justify-content:space-between;margin-bottom:8px">
+            <div style="font-size:13px"><b>精确选择异常 / 不合规检查项（可选）</b> <span id="ai-chk-cnt" style="font-size:12px;color:var(--muted)"></span></div>
+            <div class="row" style="gap:6px">
+              <button type="button" class="btn btn-gray btn-sm" onclick="toggleAIChecks(true)">全选异常项</button>
+              <button type="button" class="btn btn-gray btn-sm" onclick="toggleAIChecks(false)">清空勾选</button>
+            </div>
+          </div>
+          <div id="ai-check-boxes" class="row" style="flex-wrap:wrap;gap:8px;max-height:160px;overflow-y:auto"></div>
+        </div>
+
+        <div id="ai-comp-status" style="margin-top:12px;font-size:12.5px;color:var(--muted);padding:8px 10px;background:#f8fafc;border-radius:6px;border:1px solid var(--border)"></div>
         <div id="ai-comp-msg" class="msg"></div>
       </div>
 
       <div id="ai-comp-result-wrap" style="display:none">
         <div class="card">
           <div class="row" style="justify-content:space-between;margin-bottom:8px">
-            <div class="card-title" style="margin:0">AI 合规评估结论 <span id="ai-res-meta" style="font-size:12px;font-weight:400;color:var(--muted)"></span></div>
+            <div class="card-title" style="margin:0">AI 智能分析结论 <span id="ai-res-meta" style="font-size:12px;font-weight:400;color:var(--muted)"></span></div>
             <span id="ai-res-risk" class="badge"></span>
           </div>
           <div id="ai-res-summary" style="font-size:13.5px;line-height:1.8;background:#f8fafc;border:1px solid var(--border);border-radius:6px;padding:12px 14px"></div>
@@ -594,7 +614,7 @@
 
       <div class="card" style="overflow-x:auto">
         <div class="row" style="justify-content:space-between;margin-bottom:10px">
-          <div class="card-title" style="margin:0">所有 AI 意见历史记录（含合规评估与安全加固单条定向意见）<span id="ai-hist-cnt" style="font-size:12px;font-weight:400;color:var(--muted)"></span></div>
+          <div class="card-title" style="margin:0">所有 AI 意见历史记录（含日常巡检、等保合规与安全加固单条定向意见）<span id="ai-hist-cnt" style="font-size:12px;font-weight:400;color:var(--muted)"></span></div>
           <div class="row">
             <select id="ai-hist-risk" style="width:130px" onchange="renderAICompliance()">
               <option value="">全部风险</option>
@@ -609,6 +629,69 @@
         <table>
           <thead><tr><th>报告编号</th><th>评估时间</th><th>范围 / 对象</th><th>引擎 / 模型</th><th>风险等级</th><th>评估摘要</th><th>耗时</th><th>操作</th></tr></thead>
           <tbody id="ai-reviews-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 数普离线智能运维专家引擎 (offline) 模块 -->
+    <section id="tab-offline-engine" class="tab">
+      <div class="page-head">
+        <div>
+          <h2>数普离线智能运维专家引擎 (offline)</h2>
+          <div class="page-sub">内置 Linux 日常运维诊断与等保合规双专家知识库 · 零联网依赖 · 当未配置外部 AI 或外部接口异常时自动无缝兜底</div>
+        </div>
+        <div class="row">
+          <button class="btn btn-gray" onclick="loadOfflineEngine(true)">刷新规则库</button>
+          <button class="btn" onclick="switchTab('ai-compliance')">前往 AI 智能分析</button>
+        </div>
+      </div>
+
+      <div class="kpis">
+        <div class="kpi"><div class="label">引擎运行状态</div><div class="val" id="off-kpi-status" style="color:var(--ok)">已就绪</div><div class="sub">本地零联网 · 毫秒级响应</div></div>
+        <div class="kpi"><div class="label">内置专家规则总数</div><div class="val" id="off-kpi-total">109 条</div><div class="sub" id="off-kpi-sub">日常运维 28 项 · 等保合规 81 项</div></div>
+        <div class="kpi"><div class="label">OS 发行版适配</div><div class="val" style="color:var(--primary)">3 大系</div><div class="sub">Debian/Ubuntu · RHEL/国产RPM · SUSE</div></div>
+        <div class="kpi"><div class="label">外部 AI 兜底策略</div><div class="val" id="off-kpi-fallback" style="color:#7c3aed">自动兜底</div><div class="sub" id="off-kpi-fallback-sub">无外部 AI 或失败时自动接管</div></div>
+      </div>
+
+      <div class="card" style="border-left:4px solid #7c3aed">
+        <div class="card-title">一键离线智能分析（直接使用数普离线智能运维专家引擎）</div>
+        <div class="row" style="justify-content:space-between;align-items:flex-end;flex-wrap:wrap;gap:12px">
+          <div class="grid-2" style="flex:1;min-width:420px">
+            <div>
+              <label>离线分析范围</label>
+              <select id="off-eng-type">
+                <option value="all">综合分析（日常运维巡检 + 等保合规）</option>
+                <option value="daily">仅日常运维巡检异常诊断</option>
+                <option value="compliance">仅等保合规整改分析</option>
+              </select>
+            </div>
+            <div>
+              <label>目标主机</label>
+              <select id="off-eng-host"><option value="">全部受检主机</option></select>
+            </div>
+          </div>
+          <button id="btn-off-eng-run" class="btn" style="background:#7c3aed" onclick="runOfflineEngineNow()">立即执行离线智能分析</button>
+        </div>
+      </div>
+
+      <div class="card" style="overflow-x:auto">
+        <div class="row" style="justify-content:space-between;margin-bottom:10px;flex-wrap:wrap;gap:8px">
+          <div class="card-title" style="margin:0">内置离线专家知识库明细 <span id="off-rule-cnt" style="font-size:12px;font-weight:400;color:var(--muted)"></span></div>
+          <div class="row" style="gap:8px">
+            <select id="off-rule-scope" style="width:140px" onchange="renderOfflineEngine()">
+              <option value="">全部体系</option>
+              <option value="daily">日常运维巡检</option>
+              <option value="compliance">等保合规</option>
+            </select>
+            <select id="off-rule-cat" style="width:170px" onchange="renderOfflineEngine()">
+              <option value="">全部分类 / 控制域</option>
+            </select>
+            <input id="off-rule-kw" placeholder="搜索规则编号 / 标题 / 风险 / 命令" style="width:240px" oninput="renderOfflineEngine()">
+          </div>
+        </div>
+        <table>
+          <thead><tr><th>编号</th><th>体系</th><th>分类 / 控制域</th><th>规则项</th><th>风险 / 根因分析</th><th>操作</th></tr></thead>
+          <tbody id="off-rules-tbody"></tbody>
         </table>
       </div>
     </section>
@@ -1197,6 +1280,7 @@ function switchTab(id) {
   document.getElementById('tab-' + id).classList.add('active');
   if (id === 'resources') loadTrend();
   if (id === 'notifications') renderNotifications();
+  if (id === 'offline-engine') loadOfflineEngine(false);
 }
 
 // ================= 右侧通知中心 & 自定义确认弹窗（彻底取代原生 alert/confirm） =================
@@ -3542,23 +3626,53 @@ let ACTIVE_AI_REVIEW = null;
 function renderAICompliance() {
   const sel = document.getElementById('ai-comp-host');
   if (!sel) return;
+  const typeSel = document.getElementById('ai-analysis-type');
+  const analysisType = typeSel ? typeSel.value : 'compliance';
   const prev = sel.value;
-  const run = ACTIVE_COMP || STATE.latest_compliance;
+  const hostMap = new Map();
+  const addRunHosts = run => {
+    if (run && Array.isArray(run.results)) {
+      run.results.forEach(hr => {
+        if (hr && hr.key && !hostMap.has(hr.key)) hostMap.set(hr.key, hr);
+      });
+    }
+  };
+  if (analysisType === 'daily' || analysisType === 'all') addRunHosts(ACTIVE_DAILY || STATE.latest_daily);
+  if (analysisType === 'compliance' || analysisType === 'all') addRunHosts(ACTIVE_COMP || STATE.latest_compliance);
+
   let opts = '<option value="">全部受检主机</option>';
-  if (run && Array.isArray(run.results)) {
-    run.results.forEach(hr => {
-      opts += `<option value="${esc(hr.key)}">${esc(hr.name)} (${esc(hr.ip)})</option>`;
-    });
-  }
+  hostMap.forEach(hr => {
+    opts += `<option value="${esc(hr.key)}">${esc(hr.name)} (${esc(hr.ip)})</option>`;
+  });
   sel.innerHTML = opts;
-  if (prev) sel.value = prev;
+  if (prev && hostMap.has(prev)) sel.value = prev;
+
+  const offHostSel = document.getElementById('off-eng-host');
+  if (offHostSel) {
+    const prevOff = offHostSel.value;
+    const allHostMap = new Map();
+    addRunHosts(ACTIVE_DAILY || STATE.latest_daily);
+    addRunHosts(ACTIVE_COMP || STATE.latest_compliance);
+    (STATE.hosts || []).forEach(h => {
+      const k = `${h.ip}:${h.port}`;
+      if (!allHostMap.has(k)) allHostMap.set(k, { key: k, name: h.name, ip: h.ip });
+    });
+    hostMap.forEach((v, k) => allHostMap.set(k, v));
+    let o2 = '<option value="">全部受检主机</option>';
+    allHostMap.forEach(hr => { o2 += `<option value="${esc(hr.key)}">${esc(hr.name)} (${esc(hr.ip)})</option>`; });
+    offHostSel.innerHTML = o2;
+    if (prevOff) offHostSel.value = prevOff;
+  }
+
+  renderAIProjectSelectors(false);
 
   const ai = STATE.ai_config || {};
+  const extReady = !!(ai.enabled && ai.base_url && ai.model);
   const st = document.getElementById('ai-comp-status');
   if (st) {
-    st.innerHTML = ai.enabled
-      ? `当前已启用 AI 大模型：<code>${esc(ai.model || '-')}</code> @ <code>${esc(ai.base_url || '-')}</code>（若调用异常可自动降级离线专家引擎）`
-      : `当前未启用外部大模型，将默认使用 <b>内置离线等保合规专家引擎</b>（零联网依赖）；也可前往「系统设置」配置 Ollama / vLLM / DeepSeek / OpenAI 接口。`;
+    st.innerHTML = extReady
+      ? `当前已启用外部 AI 大模型：<code>${esc(ai.model)}</code> @ <code>${esc(ai.base_url)}</code>（若外部接口超时或异常，将自动由 <b>数普离线智能运维专家引擎 (offline)</b> 兜底）。`
+      : `当前未配置或未启用外部 AI 大模型，分析时将自动由 <b>数普离线智能运维专家引擎 (offline)</b> 兜底执行（本地零联网依赖）；如需接入外部大模型可前往「系统设置」配置。`;
   }
 
   const list = STATE.ai_reviews || [];
@@ -3578,7 +3692,7 @@ function renderAICompliance() {
   const tb = document.getElementById('ai-reviews-tbody');
   if (tb) {
     if (!filtered.length) {
-      tb.innerHTML = '<tr><td colspan="8" style="text-align:center;color:var(--muted)">暂无 AI 意见历史记录，可在上方点击「AI 一键合规评估及修改意见」或在「安全加固」页面逐条生成</td></tr>';
+      tb.innerHTML = '<tr><td colspan="8" style="text-align:center;color:var(--muted)">暂无 AI 意见历史记录，可在上方选择项目点击「开始 AI 智能分析」或在「安全加固」页面逐条生成</td></tr>';
     } else {
       tb.innerHTML = filtered.map(r => {
         const badgeCls = r.risk_level === 'HIGH' ? 'b-CRIT' : (r.risk_level === 'MEDIUM' || r.risk_level === 'LOW' ? 'b-WARN' : 'b-OK');
@@ -3602,6 +3716,243 @@ function renderAICompliance() {
   }
 }
 
+let AI_LAST_RENDERED_TYPE = '';
+const AI_DAILY_PROJ_NAMES = ['系统','CPU','内存/Swap','磁盘/inode/IO','网络/端口','服务/进程','日志','安全','配置'];
+const AI_COMP_PROJ_NAMES = ['身份鉴别','访问控制','安全审计','入侵防范','恶意代码防范','系统与内核安全','补丁与软件管理','数据安全与备份恢复','特权账号与运维安全'];
+
+function renderAIProjectSelectors(forceResetCats) {
+  const typeEl = document.getElementById('ai-analysis-type');
+  const catBox = document.getElementById('ai-cat-boxes');
+  const chkBox = document.getElementById('ai-check-boxes');
+  if (!typeEl || !catBox || !chkBox) return;
+  const aType = typeEl.value || 'compliance';
+
+  const prevCats = new Set([...document.querySelectorAll('.ai-proj-cat:checked')].map(x => x.value));
+  const shouldDefaultAll = forceResetCats || AI_LAST_RENDERED_TYPE !== aType || prevCats.size === 0;
+  AI_LAST_RENDERED_TYPE = aType;
+
+  const catItems = [];
+  if (aType === 'daily' || aType === 'all') {
+    AI_DAILY_PROJ_NAMES.forEach(n => catItems.push({ val: 'daily:' + n, label: (aType === 'all' ? '日常 · ' : '') + n }));
+  }
+  if (aType === 'compliance' || aType === 'all') {
+    AI_COMP_PROJ_NAMES.forEach(n => catItems.push({ val: 'comp:' + n, label: (aType === 'all' ? '等保 · ' : '') + n }));
+  }
+
+  catBox.innerHTML = catItems.map(it => {
+    const checked = shouldDefaultAll ? true : prevCats.has(it.val);
+    return `<label class="chk-box" style="padding:5px 9px;font-size:12.5px">
+      <input type="checkbox" class="ai-proj-cat" value="${esc(it.val)}" ${checked ? 'checked' : ''} onchange="renderAICheckChoices()">
+      <span>${esc(it.label)}</span>
+    </label>`;
+  }).join('');
+
+  renderAICheckChoices();
+}
+
+function renderAICheckChoices() {
+  const chkBox = document.getElementById('ai-check-boxes');
+  const cntEl = document.getElementById('ai-chk-cnt');
+  if (!chkBox) return;
+  const aType = document.getElementById('ai-analysis-type')?.value || 'compliance';
+  const hostKey = document.getElementById('ai-comp-host')?.value || '';
+  const selCats = new Set([...document.querySelectorAll('.ai-proj-cat:checked')].map(x => x.value));
+  const prevChks = new Set([...document.querySelectorAll('.ai-proj-chk:checked')].map(x => x.value));
+
+  const seen = new Map();
+  const collect = (run, prefix) => {
+    if (!run || !Array.isArray(run.results)) return;
+    run.results.forEach(hr => {
+      if (hostKey && hr.key !== hostKey) return;
+      (hr.checks || []).forEach(c => {
+        if (c.level !== 'CRIT' && c.level !== 'WARN') return;
+        const catKey = prefix + (prefix === 'comp:' ? (c.domain || c.cat) : c.cat);
+        if (selCats.size > 0 && !selCats.has(catKey)) return;
+        if (!seen.has(c.id)) {
+          seen.set(c.id, { id: c.id, title: c.title, level: c.level, count: 1 });
+        } else {
+          const obj = seen.get(c.id);
+          obj.count++;
+          if (c.level === 'CRIT') obj.level = 'CRIT';
+        }
+      });
+    });
+  };
+  if (aType === 'daily' || aType === 'all') collect(ACTIVE_DAILY || STATE.latest_daily, 'daily:');
+  if (aType === 'compliance' || aType === 'all') collect(ACTIVE_COMP || STATE.latest_compliance, 'comp:');
+
+  const items = [...seen.values()].sort((a, b) => (a.level === b.level ? a.id.localeCompare(b.id) : (a.level === 'CRIT' ? -1 : 1)));
+  if (cntEl) cntEl.textContent = `（检出 ${items.length} 项异常/不合规；不勾选则默认分析已选分类下全部异常项）`;
+  if (!items.length) {
+    chkBox.innerHTML = '<span style="color:var(--muted);font-size:12.5px">当前筛选范围内暂无异常或不合规检查项</span>';
+    return;
+  }
+  chkBox.innerHTML = items.map(it => {
+    const checked = prevChks.has(it.id);
+    const bCls = it.level === 'CRIT' ? 'b-CRIT' : 'b-WARN';
+    return `<label class="chk-box" style="padding:4px 8px;font-size:12px">
+      <input type="checkbox" class="ai-proj-chk" value="${esc(it.id)}" ${checked ? 'checked' : ''}>
+      <span class="badge ${bCls}" style="font-size:10.5px">${esc(it.id)}</span>
+      <span>${esc(it.title)}${it.count > 1 ? ` (${it.count}台)` : ''}</span>
+    </label>`;
+  }).join('');
+}
+
+function toggleAICats(selectAll) {
+  document.querySelectorAll('.ai-proj-cat').forEach(cb => { cb.checked = !!selectAll; });
+  renderAICheckChoices();
+}
+
+function toggleAIChecks(selectAll) {
+  document.querySelectorAll('.ai-proj-chk').forEach(cb => { cb.checked = !!selectAll; });
+}
+
+function onAIAnalysisTypeChange() {
+  renderAICompliance();
+  renderAIProjectSelectors(true);
+}
+
+// ================= 数普离线智能运维专家引擎 (offline) 模块 =================
+let OFFLINE_ENGINE_DATA = null;
+
+async function loadOfflineEngine(force) {
+  if (OFFLINE_ENGINE_DATA && !force) {
+    renderOfflineEngine();
+    return;
+  }
+  try {
+    const res = await fetch('/api/offline-engine/info');
+    const d = await res.json();
+    if (d.ok && d.engine) {
+      OFFLINE_ENGINE_DATA = d;
+      renderOfflineEngine();
+    }
+  } catch (e) {
+    appNotify('error', '加载离线专家引擎信息失败', e.message || '请稍后重试', '离线专家引擎');
+  }
+}
+
+function renderOfflineEngine() {
+  const wrap = OFFLINE_ENGINE_DATA;
+  const eng = (wrap && wrap.engine) || STATE.offline_engine;
+  if (!eng) return;
+
+  const elStatus = document.getElementById('off-kpi-status');
+  const elTotal = document.getElementById('off-kpi-total');
+  const elSub = document.getElementById('off-kpi-sub');
+  const elExt = document.getElementById('off-kpi-fallback');
+  const elExtSub = document.getElementById('off-kpi-fallback-sub');
+  if (elStatus) elStatus.textContent = '已就绪';
+  if (elTotal) elTotal.textContent = `${eng.total_rule_count || 0} 条`;
+  if (elSub) elSub.textContent = `日常运维 ${eng.daily_rule_count || 0} 项 · 等保合规 ${eng.comp_rule_count || 0} 项`;
+  if (elExt) {
+    const extReady = wrap ? !!wrap.external_ai_ready : !!(STATE.ai_config && STATE.ai_config.enabled);
+    elExt.textContent = extReady ? '热备兜底' : '主引擎接管';
+    if (elExtSub) {
+      elExtSub.textContent = extReady
+        ? `外部 AI (${wrap?.external_ai_model || STATE.ai_config?.model || '-'}) 异常时自动切换`
+        : '当前无外部 AI，自动由本引擎兜底执行';
+    }
+  }
+
+  const rules = (eng.rules || []);
+  const scopeFlt = document.getElementById('off-rule-scope')?.value || '';
+  const catFlt = document.getElementById('off-rule-cat')?.value || '';
+  const kw = (document.getElementById('off-rule-kw')?.value || '').trim().toLowerCase();
+
+  const catSel = document.getElementById('off-rule-cat');
+  if (catSel && rules.length) {
+    const cats = [...new Set(rules.filter(r => !scopeFlt || r.scope === scopeFlt).map(r => r.category))];
+    catSel.innerHTML = '<option value="">全部分类 / 控制域</option>' + cats.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
+    catSel.value = cats.includes(catFlt) ? catFlt : '';
+  }
+
+  const activeCat = catSel ? catSel.value : '';
+  const filtered = rules.filter(r => {
+    if (scopeFlt && r.scope !== scopeFlt) return false;
+    if (activeCat && r.category !== activeCat) return false;
+    if (kw && !(`${r.id} ${r.category} ${r.title} ${r.risk_analysis} ${r.fix_steps} ${r.fix_command}`.toLowerCase().includes(kw))) return false;
+    return true;
+  });
+
+  const cntEl = document.getElementById('off-rule-cnt');
+  if (cntEl) cntEl.textContent = `（显示 ${filtered.length} / 共 ${rules.length} 条规则）`;
+
+  const tb = document.getElementById('off-rules-tbody');
+  if (!tb) return;
+  if (!rules.length) {
+    tb.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--muted)">正在加载离线专家规则库...</td></tr>';
+    return;
+  }
+  tb.innerHTML = filtered.map(r => `<tr>
+    <td><b>${esc(r.id)}</b></td>
+    <td style="white-space:nowrap"><span class="badge" style="background:${r.scope==='daily'?'#f0fdf4':'#e0f2fe'};color:${r.scope==='daily'?'#15803d':'#0369a1'}">${r.scope==='daily'?'日常运维':'等保合规'}</span></td>
+    <td>${esc(r.category)}</td>
+    <td><b>${esc(r.title)}</b></td>
+    <td style="max-width:320px">${esc(r.risk_analysis)}</td>
+    <td style="white-space:nowrap"><button class="btn btn-sm btn-gray" onclick="viewOfflineRuleDetail('${esc(r.id)}')">查看规则</button></td>
+  </tr>`).join('') || '<tr><td colspan="6" style="text-align:center;color:var(--muted)">未找到匹配的离线专家规则</td></tr>';
+}
+
+function viewOfflineRuleDetail(ruleId) {
+  const rules = (OFFLINE_ENGINE_DATA && OFFLINE_ENGINE_DATA.engine && OFFLINE_ENGINE_DATA.engine.rules) || [];
+  const r = rules.find(x => x.id === ruleId);
+  if (!r) return;
+  const body = `
+    <div class="kv-grid">
+      <div><b>规则编号：</b>${esc(r.id)}</div>
+      <div><b>所属体系：</b>${r.scope === 'daily' ? 'Linux 日常运维巡检' : '等保合规'}</div>
+      <div><b>分类 / 控制域：</b>${esc(r.category)}</div>
+      <div><b>规则引擎：</b>数普离线智能运维专家引擎 (offline)</div>
+    </div>
+    <table>
+      <thead><tr><th style="width:140px">维度</th><th>专家知识库内容</th></tr></thead>
+      <tbody>
+        <tr><td><b>规则标题</b></td><td><b>${esc(r.title)}</b></td></tr>
+        <tr><td><b>风险 / 根因分析</b></td><td>${esc(r.risk_analysis)}</td></tr>
+        <tr><td><b>推荐修改步骤</b></td><td style="white-space:pre-line">${esc(r.fix_steps)}</td></tr>
+        <tr><td><b>参考命令</b></td><td><code>${esc(r.fix_command || '-')}</code></td></tr>
+        <tr><td><b>回滚与注意事项</b></td><td>${esc(r.rollback_hint || '-')}</td></tr>
+      </tbody>
+    </table>
+  `;
+  openDetailModal(`离线专家规则 · [${r.id}] ${r.title}`, body, `数普离线智能运维专家引擎 (offline) · ${r.category}`);
+}
+
+async function runOfflineEngineNow() {
+  const btn = document.getElementById('btn-off-eng-run');
+  const analysisType = document.getElementById('off-eng-type')?.value || 'all';
+  const hostKey = document.getElementById('off-eng-host')?.value || '';
+  if (btn) { btn.disabled = true; btn.textContent = '离线专家分析中...'; }
+  try {
+    const payload = {
+      analysis_type: analysisType,
+      daily_run_id: (ACTIVE_DAILY && ACTIVE_DAILY.id) || '',
+      comp_run_id: (ACTIVE_COMP && ACTIVE_COMP.id) || '',
+      host_key: hostKey,
+      mode: 'offline'
+    };
+    const res = await fetch('/api/ai/analyze', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    const d = await res.json();
+    if (!d.ok) {
+      appNotify('error', '离线智能分析失败', d.error || '未能生成分析报告', '离线专家引擎');
+      return;
+    }
+    ACTIVE_AI_REVIEW = d.review;
+    await loadState(true);
+    switchTab('ai-compliance');
+    renderActiveAIReview(d.review);
+    appNotify('success', `离线智能分析完成 · ${d.review.id}`, `已由「数普离线智能运维专家引擎 (offline)」生成报告并归档至历史报告。\n范围：${d.review.scope}`, '离线专家引擎');
+  } catch (e) {
+    appNotify('error', '离线智能分析异常', e.message || '请求失败', '离线专家引擎');
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = '立即执行离线智能分析'; }
+  }
+}
+
 function renderActiveAIReview(rec) {
   const wrap = document.getElementById('ai-comp-result-wrap');
   if (!wrap) return;
@@ -3616,7 +3967,7 @@ function renderActiveAIReview(rec) {
   document.getElementById('ai-res-items-cnt').textContent = `（共 ${items.length} 条整改建议）`;
   const box = document.getElementById('ai-res-items');
   if (!items.length) {
-    box.innerHTML = '<div style="color:var(--ok);font-size:13px">当前范围内未发现不合规项，无需整改。</div>';
+    box.innerHTML = '<div style="color:var(--ok);font-size:13px">当前所选项目范围内未发现异常或不合规项，无需整改。</div>';
   } else {
     box.innerHTML = items.map((it, idx) => {
       const bCls = it.level === 'CRIT' ? 'b-CRIT' : 'b-WARN';
@@ -3662,37 +4013,55 @@ function openAIReviewReport(id) {
 
 async function quickRunAICompliance(hostKey) {
   switchTab('ai-compliance');
+  const typeEl = document.getElementById('ai-analysis-type');
+  if (typeEl) typeEl.value = 'compliance';
+  renderAICompliance();
   const sel = document.getElementById('ai-comp-host');
   if (sel && hostKey) sel.value = hostKey;
+  renderAIProjectSelectors(true);
   await runAICompliance();
 }
 
 async function runAICompliance() {
   const btn = document.getElementById('btn-ai-comp-run');
-  if (btn) { btn.disabled = true; btn.textContent = 'AI 评估生成中...'; }
-  showMsg('ai-comp-msg', true, '正在基于最新合规检测结果生成 AI 评估与修改意见，请稍候...');
+  const categories = [...document.querySelectorAll('.ai-proj-cat:checked')].map(b => b.value);
+  const checkIds = [...document.querySelectorAll('.ai-proj-chk:checked')].map(b => b.value);
+  if (!categories.length && !checkIds.length) {
+    appNotify('warn', '未选择分析项目', '请至少勾选一个项目分类或具体检查项后再执行 AI 分析。', 'AI 智能分析');
+    return;
+  }
+  if (btn) { btn.disabled = true; btn.textContent = 'AI 分析生成中...'; }
+  showMsg('ai-comp-msg', true, '正在针对所选项目执行 AI 智能分析与修改意见生成（无外部 AI 时自动由数普离线智能运维专家引擎兜底）...');
   try {
+    const analysisType = document.getElementById('ai-analysis-type')?.value || 'compliance';
     const payload = {
-      run_id: (ACTIVE_COMP && ACTIVE_COMP.id) || '',
+      analysis_type: analysisType,
+      run_id: analysisType === 'daily' ? ((ACTIVE_DAILY && ACTIVE_DAILY.id) || '') : ((ACTIVE_COMP && ACTIVE_COMP.id) || ''),
+      daily_run_id: (ACTIVE_DAILY && ACTIVE_DAILY.id) || '',
+      comp_run_id: (ACTIVE_COMP && ACTIVE_COMP.id) || '',
       host_key: document.getElementById('ai-comp-host') ? document.getElementById('ai-comp-host').value : '',
-      domain: document.getElementById('ai-comp-domain') ? document.getElementById('ai-comp-domain').value : '',
+      categories,
+      check_ids: checkIds,
       mode: document.getElementById('ai-comp-mode') ? document.getElementById('ai-comp-mode').value : 'auto'
     };
-    const res = await fetch('/api/ai/compliance', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload) });
+    const res = await fetch('/api/ai/analyze', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload) });
     const d = await res.json();
     if (!d.ok) {
-      showMsg('ai-comp-msg', false, d.error || 'AI 合规评估失败');
+      showMsg('ai-comp-msg', false, d.error || 'AI 分析失败');
+      appNotify('error', 'AI 分析失败', d.error || '未知错误', 'AI 智能分析');
     } else {
       ACTIVE_AI_REVIEW = d.review;
       renderActiveAIReview(d.review);
-      showMsg('ai-comp-msg', true, `AI 合规评估完成 · 报告编号 ${d.review.id}（引擎：${d.review.model}，耗时 ${d.review.duration_ms} ms）`);
-      appNotify('success', `AI 意见报告已保存 · ${d.review.id}`, `范围：${d.review.scope}\n引擎：${d.review.model}\n已同步保存至「历史报告」与「历史 AI 意见记录」。`, 'AI 合规评估');
+      const fbTxt = d.used_offline_fallback ? '（已自动由数普离线智能运维专家引擎兜底）' : '';
+      showMsg('ai-comp-msg', true, `AI 分析完成 · 报告编号 ${d.review.id}（引擎：${d.review.model}，耗时 ${d.review.duration_ms} ms）${fbTxt}`);
+      appNotify('success', `AI 意见报告已保存 · ${d.review.id}`, `范围：${d.review.scope}\n引擎：${d.review.model}${d.fallback_reason ? '\n说明：' + d.fallback_reason : ''}\n已同步保存至「历史报告」与「所有 AI 意见历史记录」。`, 'AI 智能分析');
       await loadState(true);
     }
   } catch (e) {
     showMsg('ai-comp-msg', false, '请求失败：' + e.message);
+    appNotify('error', 'AI 分析请求异常', e.message || '请求失败', 'AI 智能分析');
   } finally {
-    if (btn) { btn.disabled = false; btn.textContent = 'AI 一键合规评估及修改意见'; }
+    if (btn) { btn.disabled = false; btn.textContent = '开始 AI 智能分析与生成意见'; }
   }
 }
 
@@ -3700,7 +4069,7 @@ async function deleteAIReview(id) {
   if (!(await appConfirm('删除 AI 意见报告', `确认删除 AI 意见报告 ${id}？删除后不可恢复。`, { danger: true, okText: '确认删除' }))) return;
   await fetch('/api/ai/reviews?id=' + encodeURIComponent(id), { method:'DELETE' });
   if (ACTIVE_AI_REVIEW && ACTIVE_AI_REVIEW.id === id) ACTIVE_AI_REVIEW = null;
-  appNotify('success', '已删除 AI 意见报告', `报告 ${id} 已从历史记录移除。`, 'AI 合规评估');
+  appNotify('success', '已删除 AI 意见报告', `报告 ${id} 已从历史记录移除。`, 'AI 智能分析');
   await loadState(true);
 }
 

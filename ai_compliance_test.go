@@ -92,8 +92,8 @@ func TestAIConfigEncryptionAndComplianceReview(t *testing.T) {
 	if offlineReview.Items[0].CheckID != "1.11" || offlineReview.Items[0].Priority != "P0 紧急" {
 		t.Fatalf("expected CRIT 1.11 sorted first with P0 priority, got %+v", offlineReview.Items[0])
 	}
-	if !strings.Contains(offlineReview.Model, "离线等保合规专家引擎") {
-		t.Fatalf("expected offline model name to contain 离线等保合规专家引擎, got %q", offlineReview.Model)
+	if !strings.Contains(offlineReview.Model, OfflineEngineName) {
+		t.Fatalf("expected offline model name to contain %s, got %q", OfflineEngineName, offlineReview.Model)
 	}
 	if !strings.Contains(offlineReview.Summary, "待人工确认 1") {
 		t.Fatalf("expected offline summary to mention 待人工确认 count, got %q", offlineReview.Summary)
@@ -924,4 +924,181 @@ func TestAIOpinionHistoryAndReportIntegration(t *testing.T) {
 		t.Fatalf("compliance Print HTML missing linked AI modification opinions")
 	}
 }
+
+func TestOfflineOpsEngineAndSelectableAIAnalysis(t *testing.T) {
+	tmpDir := t.TempDir()
+	store, err := NewSQLStore(filepath.Join(tmpDir, "offline_engine_test.db"))
+	if err != nil {
+		t.Fatalf("NewSQLStore failed: %v", err)
+	}
+	defer store.db.Close()
+
+	dailyRun := RunRecord{
+		ID:       newBatchID(),
+		Time:     "2026-12-31 12:00:00",
+		TaskType: "daily",
+		Trigger:  "手动触发",
+		Total:    1,
+		Online:   1,
+		AvgScore: 76,
+		Results: []HostResult{
+			{
+				Key:       "10.0.1.10:22",
+				HostID:    "h_daily_1",
+				Name:      "ops-node-01",
+				IP:        "10.0.1.10",
+				Port:      22,
+				Reachable: true,
+				Score:     76,
+				Sys:       SysInfo{OS: "Ubuntu 24.04 LTS", Kernel: "6.8.0", Arch: "x86_64"},
+				Details:   map[string]any{"os_id": "ubuntu", "os_ver": "24.04"},
+				Checks: []CheckItem{
+					{ID: "D07", Cat: "磁盘/inode/IO", Title: "磁盘分区容量", Level: "WARN", Detail: "/var 使用率 88%", Advice: "清理过期日志"},
+					{ID: "D11B", Cat: "网络/端口", Title: "对外暴露高危端口检查", Level: "CRIT", Detail: "0.0.0.0:6379 Redis 对外暴露", Advice: "限制监听地址与防火墙"},
+					{ID: "D02", Cat: "CPU", Title: "CPU 使用率", Level: "OK", Detail: "15%"},
+				},
+			},
+		},
+	}
+	compRun := RunRecord{
+		ID:       newBatchID(),
+		Time:     "2026-12-31 12:05:00",
+		TaskType: "compliance",
+		Trigger:  "手动触发",
+		Total:    1,
+		Online:   1,
+		AvgScore: 72,
+		Results: []HostResult{
+			{
+				Key:       "10.0.1.10:22",
+				HostID:    "h_daily_1",
+				Name:      "ops-node-01",
+				IP:        "10.0.1.10",
+				Port:      22,
+				Reachable: true,
+				Score:     72,
+				Sys:       SysInfo{OS: "Ubuntu 24.04 LTS", Kernel: "6.8.0", Arch: "x86_64"},
+				Details:   map[string]any{"os_id": "ubuntu", "os_ver": "24.04"},
+				Checks: []CheckItem{
+					{ID: "1.16", Domain: "身份鉴别", Title: "禁止 root 远程 SSH 登录", Level: "CRIT", RiskLevel: "高", Detail: "PermitRootLogin=yes", Advice: "设置 PermitRootLogin no"},
+					{ID: "4.6", Domain: "入侵防范", Title: "主机防火墙启用", Level: "CRIT", RiskLevel: "高", Detail: "ufw=inactive", Advice: "启用 ufw"},
+				},
+			},
+		},
+	}
+	if err := store.InsertRun(dailyRun, 50); err != nil {
+		t.Fatalf("InsertRun daily failed: %v", err)
+	}
+	if err := store.InsertRun(compRun, 50); err != nil {
+		t.Fatalf("InsertRun compliance failed: %v", err)
+	}
+	srv := &Server{store: store, runner: &RunManager{}, defWorkers: 4, defTimeout: 10}
+
+	// 1. 验证「数普离线智能运维专家引擎 (offline)」元信息与 109 条知识规则
+	rrInfo := httptest.NewRecorder()
+	srv.handleOfflineEngineInfo(rrInfo, httptest.NewRequest(http.MethodGet, "/api/offline-engine/info", nil))
+	if rrInfo.Code != http.StatusOK {
+		t.Fatalf("GET /api/offline-engine/info failed: %d", rrInfo.Code)
+	}
+	var infoResp struct {
+		OK                bool              `json:"ok"`
+		Engine            OfflineEngineInfo `json:"engine"`
+		ExternalAIReady   bool              `json:"external_ai_ready"`
+		FallbackGuarantee bool              `json:"fallback_guarantee"`
+	}
+	if err := json.Unmarshal(rrInfo.Body.Bytes(), &infoResp); err != nil || !infoResp.OK {
+		t.Fatalf("unexpected offline engine info resp: %s", rrInfo.Body.String())
+	}
+	if infoResp.Engine.Name != OfflineEngineName || infoResp.Engine.DailyRuleCount != 28 || infoResp.Engine.CompRuleCount != 81 || infoResp.Engine.TotalRuleCount != 109 || len(infoResp.Engine.Rules) != 109 {
+		t.Fatalf("unexpected offline engine counts: name=%q daily=%d comp=%d total=%d rules=%d",
+			infoResp.Engine.Name, infoResp.Engine.DailyRuleCount, infoResp.Engine.CompRuleCount, infoResp.Engine.TotalRuleCount, len(infoResp.Engine.Rules))
+	}
+	if infoResp.ExternalAIReady || !infoResp.FallbackGuarantee {
+		t.Fatalf("expected external_ai_ready=false and fallback_guarantee=true")
+	}
+
+	// 2. 验证 /api/state 包含 offline_engine 元信息
+	rrState := httptest.NewRecorder()
+	srv.handleState(rrState, httptest.NewRequest(http.MethodGet, "/api/state", nil))
+	var stateResp struct {
+		OfflineEngine OfflineEngineInfo `json:"offline_engine"`
+	}
+	if err := json.Unmarshal(rrState.Body.Bytes(), &stateResp); err != nil || stateResp.OfflineEngine.Name != OfflineEngineName {
+		t.Fatalf("expected /api/state to include offline_engine=%q, got %+v", OfflineEngineName, stateResp.OfflineEngine)
+	}
+
+	// 3. 验证无外部 AI 时，选择日常巡检的特定项目分类（磁盘/inode/IO）-> 自动使用离线引擎兜底且仅分析选中项目 D07
+	rrDaily := httptest.NewRecorder()
+	srv.handleAIAnalyze(rrDaily, httptest.NewRequest(http.MethodPost, "/api/ai/analyze",
+		bytes.NewBufferString(`{"analysis_type":"daily","categories":["daily:磁盘/inode/IO"],"mode":"auto"}`)))
+	if rrDaily.Code != http.StatusOK {
+		t.Fatalf("POST /api/ai/analyze daily failed: %d", rrDaily.Code)
+	}
+	var dailyResp struct {
+		OK                  bool               `json:"ok"`
+		Review              AIComplianceReview `json:"review"`
+		UsedOfflineFallback bool               `json:"used_offline_fallback"`
+		FallbackReason      string             `json:"fallback_reason"`
+	}
+	if err := json.Unmarshal(rrDaily.Body.Bytes(), &dailyResp); err != nil || !dailyResp.OK {
+		t.Fatalf("unexpected daily analyze resp: %s", rrDaily.Body.String())
+	}
+	if !dailyResp.UsedOfflineFallback || dailyResp.Review.Model != OfflineEngineName {
+		t.Fatalf("expected automatic offline fallback to %s, got fallback=%v model=%q", OfflineEngineName, dailyResp.UsedOfflineFallback, dailyResp.Review.Model)
+	}
+	if len(dailyResp.Review.Items) != 1 || dailyResp.Review.Items[0].CheckID != "D07" {
+		t.Fatalf("expected only selected category item D07, got %+v", dailyResp.Review.Items)
+	}
+	if !strings.Contains(dailyResp.Review.Markdown, "日常运维巡检") {
+		t.Fatalf("expected Chinese analysis type label in Markdown, got: %s", dailyResp.Review.Markdown)
+	}
+
+	// 4. 验证综合分析（日常巡检 + 等保合规）按精确勾选检查项过滤 + 外部 AI 异常失败时无缝回退离线专家引擎
+	failLLM := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, "upstream unavailable", http.StatusBadGateway)
+	}))
+	defer failLLM.Close()
+	store.SaveAIConfig(AIConfig{
+		Enabled:    true,
+		BaseURL:    failLLM.URL + "/v1",
+		Model:      "broken-llm",
+		TimeoutSec: 5,
+	}, false)
+
+	rrAll := httptest.NewRecorder()
+	srv.handleAIAnalyze(rrAll, httptest.NewRequest(http.MethodPost, "/api/ai/analyze",
+		bytes.NewBufferString(`{"analysis_type":"all","check_ids":["D11B","1.16"],"mode":"llm"}`)))
+	if rrAll.Code != http.StatusOK {
+		t.Fatalf("POST /api/ai/analyze all failed: %d", rrAll.Code)
+	}
+	var allResp struct {
+		OK                  bool               `json:"ok"`
+		Review              AIComplianceReview `json:"review"`
+		UsedOfflineFallback bool               `json:"used_offline_fallback"`
+		FallbackReason      string             `json:"fallback_reason"`
+	}
+	if err := json.Unmarshal(rrAll.Body.Bytes(), &allResp); err != nil || !allResp.OK {
+		t.Fatalf("unexpected combined analyze resp: %s", rrAll.Body.String())
+	}
+	if !allResp.UsedOfflineFallback || allResp.Review.Model != OfflineEngineName || !strings.Contains(allResp.FallbackReason, "外部 AI 调用失败") {
+		t.Fatalf("expected LLM failure to fall back to offline engine, got fallback=%v model=%q reason=%q",
+			allResp.UsedOfflineFallback, allResp.Review.Model, allResp.FallbackReason)
+	}
+	if len(allResp.Review.Items) != 2 {
+		t.Fatalf("expected exactly 2 selected items (D11B + 1.16), got %d: %+v", len(allResp.Review.Items), allResp.Review.Items)
+	}
+	gotIDs := map[string]bool{allResp.Review.Items[0].CheckID: true, allResp.Review.Items[1].CheckID: true}
+	if !gotIDs["D11B"] || !gotIDs["1.16"] {
+		t.Fatalf("expected D11B and 1.16, got %+v", gotIDs)
+	}
+	reAI := regexp.MustCompile(`^AI_\d{14}_[A-Z]{4}$`)
+	if !reAI.MatchString(allResp.Review.ID) {
+		t.Fatalf("expected AI_ batch id, got %q", allResp.Review.ID)
+	}
+	allReviews, err := store.ListAIReviews(0)
+	if err != nil || len(allReviews) != 2 {
+		t.Fatalf("expected 2 saved AI reviews in history, got %d (err=%v)", len(allReviews), err)
+	}
+}
+
 

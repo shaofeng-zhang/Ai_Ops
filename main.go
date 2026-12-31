@@ -3223,6 +3223,7 @@ func (srv *Server) handleState(w http.ResponseWriter, r *http.Request) {
 		"sys_config":           srv.store.GetSysConfig(srv.defWorkers, srv.defTimeout),
 		"ai_config":            srv.store.GetSafeAIConfig(),
 		"ai_reviews":           aiReviews,
+		"offline_engine":       buildOfflineEngineInfo(false),
 		"notifications":        notifications,
 		"unread_notifications": unreadNotifs,
 		"notify_auto_close_sec": NotifyAutoCloseSeconds,
@@ -4089,8 +4090,10 @@ func newAppMux(app *WailsApp) *http.ServeMux {
 	mux.HandleFunc("/api/ai/config", srv.handleAIConfig)
 	mux.HandleFunc("/api/ai/test", srv.handleAITest)
 	mux.HandleFunc("/api/ai/compliance", srv.handleAICompliance)
+	mux.HandleFunc("/api/ai/analyze", srv.handleAIAnalyze)
 	mux.HandleFunc("/api/ai/harden-advice", srv.handleAIHardenAdvice)
 	mux.HandleFunc("/api/ai/reviews", srv.handleAIReviews)
+	mux.HandleFunc("/api/offline-engine/info", srv.handleOfflineEngineInfo)
 	mux.HandleFunc("/api/notifications", srv.handleNotifications)
 	mux.HandleFunc("/api/notifications/ack", srv.handleNotificationsAck)
 

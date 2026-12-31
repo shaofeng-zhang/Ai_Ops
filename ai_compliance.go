@@ -818,7 +818,7 @@ func generateOfflineComplianceReview(run RunRecord, hostFilter, domainFilter, ch
 		HostFilter:   hostFilter,
 		DomainFilter: domainFilter,
 		Mode:         "offline",
-		Model:        "离线等保合规专家引擎",
+		Model:        OfflineEngineName,
 		RiskLevel:    riskLevel,
 		Summary:      summary,
 		Items:        items,
@@ -932,89 +932,7 @@ func (srv *Server) handleAITest(w http.ResponseWriter, r *http.Request) {
 }
 
 func (srv *Server) handleAICompliance(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "方法不支持"})
-		return
-	}
-	var req struct {
-		RunID   string `json:"run_id"`
-		HostKey string `json:"host_key"`
-		Domain  string `json:"domain"`
-		CheckID string `json:"check_id"`
-		Mode    string `json:"mode"` // auto | llm | offline
-	}
-	_ = json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&req)
-	if req.Mode == "" {
-		req.Mode = "auto"
-	}
-
-	var targetRun *RunRecord
-	if req.RunID != "" {
-		if rRec, err := srv.store.GetRun(req.RunID); err == nil && rRec.ID != "" {
-			cp := rRec
-			targetRun = &cp
-		}
-	}
-	if targetRun == nil {
-		runs, _ := srv.store.ListRuns(30)
-		for i := range runs {
-			if runs[i].TaskType == "compliance" {
-				cp := runs[i]
-				targetRun = &cp
-				break
-			}
-		}
-	}
-	if targetRun == nil {
-		writeJSON(w, http.StatusOK, map[string]any{"ok": false, "error": "尚无等保合规检测记录，请先执行一次「一键合规检测」"})
-		return
-	}
-
-	start := time.Now()
-	review := generateOfflineComplianceReview(*targetRun, strings.TrimSpace(req.HostKey), strings.TrimSpace(req.Domain), strings.TrimSpace(req.CheckID))
-
-	aiCfg := srv.store.GetAIConfig()
-	useLLM := false
-	switch req.Mode {
-	case "llm":
-		useLLM = true
-	case "auto":
-		useLLM = aiCfg.Enabled && strings.TrimSpace(aiCfg.BaseURL) != "" && strings.TrimSpace(aiCfg.Model) != ""
-	}
-
-	var llmNote string
-	if useLLM {
-		sysPrompt, userPrompt := buildLLMCompliancePrompt(review, aiCfg.ExtraPrompt)
-		md, err := callOpenAICompatible(r.Context(), aiCfg, sysPrompt, userPrompt)
-		if err != nil {
-			if req.Mode == "llm" {
-				writeJSON(w, http.StatusOK, map[string]any{"ok": false, "error": "调用大模型失败：" + err.Error()})
-				return
-			}
-			llmNote = "（外部大模型调用失败，已自动降级为离线等保合规专家引擎：" + err.Error() + "）"
-			review.Summary += llmNote
-			review.Markdown = buildComplianceReviewMarkdown(review)
-		} else {
-			review.Mode = "llm"
-			review.Model = aiCfg.Model
-			review.Markdown = md
-			// 提取首段非空文本作为摘要预览
-			for _, line := range strings.Split(md, "\n") {
-				t := strings.TrimSpace(strings.TrimLeft(line, "#*- "))
-				if len([]rune(t)) >= 12 {
-					if len([]rune(t)) > 160 {
-						t = string([]rune(t)[:160]) + "..."
-					}
-					review.Summary = t
-					break
-				}
-			}
-		}
-	}
-
-	review.DurationMs = time.Since(start).Milliseconds()
-	_ = srv.store.SaveAIReview(review)
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "review": review})
+	srv.handleAIAnalyze(w, r)
 }
 
 func (srv *Server) handleAIReviews(w http.ResponseWriter, r *http.Request) {
@@ -1152,7 +1070,7 @@ func buildSingleItemOfflineAdvice(runID string, hr HostResult, chk CheckItem, os
 		CurrentDetail: chk.Detail,
 		Priority:      base.Priority,
 		Mode:          "offline",
-		Model:         "离线等保合规专家引擎",
+		Model:         OfflineEngineName,
 		RiskAnalysis:  base.RiskAnalysis,
 		FixSteps:      base.FixSteps,
 		FixCommand:    base.FixCommand,
@@ -1323,7 +1241,7 @@ func (srv *Server) handleAIHardenAdvice(w http.ResponseWriter, r *http.Request) 
 			adv.Model = aiCfg.Model
 			adv.Markdown = md
 		} else if err != nil {
-			adv.OSNote = strings.TrimSpace(adv.OSNote + "\n（外部大模型调用失败，已自动降级为离线等保合规专家引擎：" + err.Error() + "）")
+			adv.OSNote = strings.TrimSpace(adv.OSNote + "\n（外部大模型调用失败，已自动降级为" + OfflineEngineName + "：" + err.Error() + "）")
 			adv.Markdown = buildSingleAdviceMarkdown(adv)
 		}
 	}
