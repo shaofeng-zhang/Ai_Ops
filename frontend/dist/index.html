@@ -146,11 +146,11 @@
     #print-area .kpi { display: flex; gap: 10px; flex-wrap: wrap; margin: 10px 0; }
     #print-area .kpi div { border: 1px solid #cbd5e1; border-radius: 6px; padding: 6px 10px; background: #f8fafc !important; min-width: 110px; font-size: 12px; }
     #print-area .kpi b { display: block; font-size: 16px; color: #1d6fa5; }
-    #print-area pre { background: #f8fafc !important; border: 1px solid #cbd5e1; padding: 6px 8px; border-radius: 4px; white-space: pre-wrap; font-family: Consolas, monospace; font-size: 11px; }
+    #print-area pre { background: #f8fafc !important; border: 1px solid #cbd5e1; padding: 6px 8px; border-radius: 4px; white-space: pre-wrap; word-break: break-word; overflow-wrap: anywhere; font-family: Consolas, monospace; font-size: 11px; }
     #print-area code { background: #f1f5f9 !important; padding: 1px 4px; border-radius: 3px; font-family: Consolas, monospace; font-size: 11px; word-break: break-all; }
-    #print-area table { width: 100%; border-collapse: collapse; font-size: 11.5px; page-break-inside: auto; margin-top: 6px; }
+    #print-area table { width: 100%; border-collapse: collapse; font-size: 11.5px; page-break-inside: auto; margin-top: 6px; table-layout: fixed; }
     #print-area tr { page-break-inside: avoid; break-inside: avoid; }
-    #print-area th, #print-area td { border: 1px solid #cbd5e1; padding: 5px 7px; text-align: left; vertical-align: top; }
+    #print-area th, #print-area td { border: 1px solid #cbd5e1; padding: 5px 7px; text-align: left; vertical-align: top; word-break: break-word; overflow-wrap: anywhere; }
     #print-area th { background: #f1f6fb !important; }
     #print-area .kv-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px 12px; border: 1px solid #cbd5e1; padding: 10px 12px; margin-bottom: 12px; background: #f8fafc !important; }
     #print-area .badge { border: 1px solid #cbd5e1; }
@@ -3734,6 +3734,47 @@ async function exportAIWord(reviewId) {
   }
 }
 
+function renderMarkdownForPrint(md) {
+  const lines = String(md || '').replace(/\r\n/g, '\n').split('\n');
+  const out = [];
+  let inCode = false;
+  let codeLines = [];
+  const fmtInline = s => esc(s)
+    .replace(/\*\*(.+?)\*\*/g, '<b>$1</b>')
+    .replace(/`([^`]+)`/g, '<code>$1</code>');
+
+  for (const rawLine of lines) {
+    const trimmed = rawLine.trim();
+    if (trimmed.startsWith('```')) {
+      if (inCode) {
+        out.push(`<pre>${esc(codeLines.join('\n'))}</pre>`);
+        codeLines = [];
+        inCode = false;
+      } else {
+        inCode = true;
+      }
+      continue;
+    }
+    if (inCode) {
+      codeLines.push(rawLine);
+      continue;
+    }
+    if (!trimmed) continue;
+    if (/^#{1,6}\s*/.test(trimmed)) {
+      const hTxt = trimmed.replace(/^#{1,6}\s*/, '').trim();
+      if (hTxt) out.push(`<h3 style="margin:10px 0 4px;font-size:13.5px;color:#0f172a">${fmtInline(hTxt)}</h3>`);
+    } else if (/^[-*]\s+/.test(trimmed)) {
+      out.push(`<div style="margin:3px 0 3px 14px;font-size:12px;line-height:1.65">• ${fmtInline(trimmed.replace(/^[-*]\s+/, ''))}</div>`);
+    } else {
+      out.push(`<p style="margin:4px 0;font-size:12px;line-height:1.7;color:#0f172a">${fmtInline(trimmed)}</p>`);
+    }
+  }
+  if (inCode && codeLines.length) {
+    out.push(`<pre>${esc(codeLines.join('\n'))}</pre>`);
+  }
+  return out.join('');
+}
+
 function printAIReview(reviewId) {
   const rec = reviewId
     ? (STATE.ai_reviews || []).find(r => r.id === reviewId)
@@ -3742,50 +3783,75 @@ function printAIReview(reviewId) {
   const prof = STATE.profile || {};
   const nowStr = new Date().toLocaleString('zh-CN', { hour12: false });
   const metaParts = [];
-  metaParts.push('报告编号：' + esc(rec.id || '-'));
   if (prof.org) metaParts.push('单位/部门：' + esc(prof.org));
   if (prof.inspector) metaParts.push('巡检人：' + esc(prof.inspector));
-  metaParts.push('范围：' + esc(rec.scope || '-'));
-  metaParts.push('引擎：' + esc(rec.model || '-'));
+  metaParts.push('报告编号：' + esc(rec.id || '-'));
   metaParts.push('评估时间：' + esc(rec.created_at || '-'));
+  metaParts.push('分析引擎：' + esc(rec.model || '-'));
   metaParts.push('打印时间：' + esc(nowStr));
 
   const items = rec.items || [];
   const itemsHTML = items.length ? `
+    <h2>二、逐项整改优先级与修改意见</h2>
     <table>
-      <thead><tr><th>优先级</th><th>主机</th><th>编号</th><th>控制域</th><th>检查项</th><th>当前核查结果</th><th>修改意见 / 参考命令</th></tr></thead>
+      <thead>
+        <tr>
+          <th style="width:9%">优先级</th>
+          <th style="width:13%">主机</th>
+          <th style="width:16%">检查项 / 控制域</th>
+          <th style="width:16%">当前核查结果</th>
+          <th style="width:26%">风险分析与修改意见</th>
+          <th style="width:20%">参考加固命令与回滚</th>
+        </tr>
+      </thead>
       <tbody>${items.map(it => {
         const bCls = it.level === 'CRIT' ? 'b-CRIT' : 'b-WARN';
-        const fixHtml = `${esc(it.fix_steps || '')}${it.fix_command ? `<br><code>${esc(it.fix_command)}</code>` : ''}${it.rollback_hint ? `<br><small style="color:#64748b">回滚：${esc(it.rollback_hint)}</small>` : ''}`;
+        const riskAndFix = [
+          it.risk_analysis ? `<div><b>风险分析：</b>${esc(it.risk_analysis)}</div>` : '',
+          it.fix_steps ? `<div style="white-space:pre-line;margin-top:3px"><b>修改意见：</b>${esc(it.fix_steps)}</div>` : ''
+        ].filter(Boolean).join('') || '-';
+        const cmdAndRollback = [
+          it.fix_command ? `<div><code>${esc(it.fix_command)}</code></div>` : '',
+          it.rollback_hint ? `<div style="margin-top:3px;color:#475569"><b>回滚提示：</b>${esc(it.rollback_hint)}</div>` : ''
+        ].filter(Boolean).join('') || '-';
         return `<tr>
           <td><span class="badge ${bCls}">${esc(it.priority || it.level)}</span></td>
           <td>${esc(it.host || '-')}</td>
-          <td><b>${esc(it.check_id || '-')}</b></td>
-          <td>${esc(it.domain || '-')}</td>
-          <td>${esc(it.title || '-')}</td>
+          <td><b>[${esc(it.check_id || '-')}] ${esc(it.title || '-')}</b><br><small style="color:#64748b">(${esc(it.domain || '-')})</small></td>
           <td><code>${esc(it.current_detail || '-')}</code></td>
-          <td>${fixHtml}</td>
+          <td>${riskAndFix}</td>
+          <td>${cmdAndRollback}</td>
         </tr>`;
       }).join('')}</tbody>
-    </table>` : '<p style="color:#15803d">当前范围内未发现不合规项，无需整改。</p>';
+    </table>` : '<h2>二、逐项整改优先级与修改意见</h2><p style="color:#15803d;font-size:12.5px">当前范围内未发现不合规项，无需整改。</p>';
+
+  const mdRaw = String(rec.markdown || '').trim();
+  const markdownHTML = mdRaw ? `
+    <h2>三、完整评估报告原文</h2>
+    <div style="border:1px solid #cbd5e1;border-radius:6px;padding:10px 12px;background:#fff">${renderMarkdownForPrint(mdRaw)}</div>
+  ` : '';
 
   const area = document.getElementById('print-area');
   area.innerHTML = `
     <div style="display:flex;align-items:center;gap:12px;border-bottom:2px solid #1b6ca8;padding-bottom:10px;margin-bottom:12px">
       <img src="${APP_LOGO_URI}" style="height:40px;width:auto;object-fit:contain;flex-shrink:0" alt="SUPOOL 数普">
       <div>
-        <h2 style="margin:0;border:none;padding:0;font-size:18px;color:#0f172a">AI 等保合规评估及修改意见报告（${esc(rec.id || '')}）</h2>
-        <div style="font-size:12px;color:#64748b;margin-top:3px">${metaParts.join(' · ')}</div>
+        <h1 style="margin:0;font-size:18px;color:#0f172a">AI 等保合规评估与修改意见报告</h1>
+        <div style="font-size:11.5px;color:#64748b;margin-top:3px">${metaParts.join(' &nbsp;|&nbsp; ')}</div>
       </div>
     </div>
     <div class="kv-grid">
       <div><b>报告编号：</b>${esc(rec.id || '-')}</div>
+      <div><b>评估范围：</b>${esc(rec.scope || '-')}</div>
+      <div><b>关联批次：</b>${esc(rec.run_id || '-')}</div>
       <div><b>综合风险等级：</b>${esc(rec.risk_level || 'PASS')}</div>
-      <div><b>建议整改项数：</b>${items.length} 条</div>
-      <div><b>关联合规批次：</b>${esc(rec.run_id || '-')}</div>
-      <div style="grid-column:1/-1"><b>总体评估结论：</b>${esc(rec.summary || '')}</div>
+      <div><b>分析模式 / 模型：</b>${esc(rec.mode || 'offline')} (${esc(rec.model || '-')})</div>
+      <div><b>待整改建议数 / 耗时：</b>${items.length} 条 / ${rec.duration_ms || 0} ms</div>
     </div>
+    <h2>一、总体评估摘要</h2>
+    <p style="margin:6px 0 12px;font-size:12.5px;line-height:1.75;white-space:pre-wrap;color:#0f172a">${esc(rec.summary || '-')}</p>
     ${itemsHTML}
+    ${markdownHTML}
     <div style="margin-top:16px;padding-top:8px;border-top:1px solid #cbd5e1;font-size:11.5px;color:#64748b">由数普智能巡检服务（SUPOOL）生成</div>
   `;
   triggerPrintArea();
